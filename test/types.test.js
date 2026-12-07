@@ -71,3 +71,9 @@ test('the field engine is exported on its own and requires nothing (it runs in t
   assert.equal(/require\(/.test(src), false);
   assert.equal(require('../package.json').exports['./fields'], './lib/types/fields.js');
 });
+
+test('a help line never repeats "optional": the form already says it beside the name', function() {
+  Object.values(require('../lib/types').BUILT_IN).forEach(function(t) {
+    t.fields.forEach(function(f) { assert.ok(!/^optional/i.test(f.help || ''), t.name + '.' + f.name + ': ' + f.help); });
+  });
+});
