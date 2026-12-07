@@ -31,6 +31,7 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 ## Rules and traps
 - The row format IS BI's (`label`, `encryptedConnectionInfo`, `encryptionSalt`, `encKeyId 'env'`). Change it and BI's saved connections stop opening.
 - A type's `name` is stored in `connectionType`: never rename one.
+- A `file` value that is already an object (a saved key a host checks again) is kept as it is; text is kept as text.
 - Secrets never leave `store.js`: `shown()` and `edit()` carry none. `kind: 'secret'` and `'file'` are the fields kept when left empty.
 - `POST /test` is in `connections:manage`: it calls any address typed.
 - `remove` turns the row off rather than deleting it: BI's datasets, moves and models point at it.
