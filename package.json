@@ -11,7 +11,8 @@
   ],
   "exports": {
     ".": "./index.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./fields": "./lib/types/fields.js"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.test.js"
@@ -51,5 +52,16 @@
     "knex": "^3.3.0",
     "mysql2": "^3.26.1",
     "pg": "^8.23.1"
+  },
+  "peerDependenciesMeta": {
+    "@xeplr/actions": {
+      "optional": true
+    },
+    "@xeplr/db": {
+      "optional": true
+    },
+    "express": {
+      "optional": true
+    }
   }
 }

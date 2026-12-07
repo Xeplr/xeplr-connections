@@ -6,7 +6,7 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 
 ## Where things are
 - `index.js` — host wiring: `configure({ types, add, guard, inUse })`, `resolveConnection`, `router`, `catalog`, `optionSources(base)`, `requiredEnv`, `migrationsDir`, `authMigrationsDir`, store functions
-- `lib/types/fields.js` — the field engine: `build(fields, values, previousLogin)` → `{ login, columns }`, `formValues()` (secrets left out, named in `secretsSet`), `visibleIn()` (`when`), `describe()` (what `/types` sends)
+- `lib/types/fields.js` — the field engine: `build(fields, values, previousLogin)` → `{ login, columns }`, `formValues()` (secrets left out, named in `secretsSet`), `visibleIn()` (`when`), `problems()` (every field's problem, for a form), `describe()` (what `/types` sends). Exported as `@xeplr/connections/fields` and run in the browser by `@xeplr/ui-connections`: it must require nothing
 - `lib/types/index.js` — the registry: `BUILT_IN`, `DEFAULT` (directory off), `add`, `use`, `get`, `list`, `reset`
 - `lib/types/<type>.js` — one per type: `fields`, `check`, `summary`, `hint?`, `formValues?`, `toConnection(login, row, ctx)`, `test(login, columns, { signal, timeoutMs })`. `database.js` is the commented example
 - `lib/store.js` — `ConnectionInfo` (BaseModel, `connection_info`), `seal`/`unseal` (`encryptSplit`), `checked`, `shown`, `list`, `edit`, `add`, `save`, `remove` (isActive false), `test`, `testUnsaved`, `resolve`, `typesShown`
