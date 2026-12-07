@@ -77,3 +77,10 @@ test('a help line never repeats "optional": the form already says it beside the 
     t.fields.forEach(function(f) { assert.ok(!/^optional/i.test(f.help || ''), t.name + '.' + f.name + ': ' + f.help); });
   });
 });
+
+test('a file field already read (a saved key, checked again by a host) is kept as it is', function() {
+  var sheets = require('../lib/types/googleSheets');
+  var key = { type: 'service_account', client_email: 'r@p.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----x' };
+  assert.deepEqual(made(sheets, { key: key }).login.key, key);
+  assert.deepEqual(made(sheets, { key: JSON.stringify(key) }).login.key, key, 'the file as text, as a form sends it');
+});
