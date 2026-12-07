@@ -1,0 +1,163 @@
+# @xeplr/connections
+
+Saved connections for xeplr apps: database servers, APIs, S3 buckets,
+Shopify stores and Google Sheets. It gives you:
+
+- one encrypted store in the app's own database;
+- a form drawn from each type's fields;
+- a login handed to a workflow step or a job only while it runs.
+
+Every xeplr app uses the same package, so a person sees the same
+**Add connection** form everywhere. They pick **Google Sheets**, not "API",
+and the form asks only for what that type needs.
+
+```
+npm install @xeplr/connections
+```
+
+Peers come from the app: `@xeplr/actions` (^2.7), `@xeplr/db` (^1.1),
+`express`.
+
+## Required setting
+
+| Variable | Why |
+|---|---|
+| `ENCRYPTION_KEY` | **Required.** Every saved login is sealed with it. Without it nothing can be saved or used. Spread `requiredEnv` into your `env.required.js`, so a missing key stops the app at start rather than at the first save. |
+
+## The types
+
+| Type (`connectionType`) | What a person fills in | What a step gets |
+|---|---|---|
+| `database`: Database | Kind (PostgreSQL, MySQL, SQL Server), host, port, user, password, database (optional) | `{ dbType, connection }`. The step's own `database` input wins over the saved one. |
+| `api`: API | Address, how to sign in (none, API key, token, username and password, a login call first, OAuth2), test path, extra headers | The login as saved: `{ baseUrl, auth, testPath?, headers? }`, which is what `http-request` takes |
+| `s3`: S3 bucket | Bucket, region, folder, access key | `{ bucket, region, prefix, accessKeyId, secretAccessKey }` |
+| `shopify`: Shopify | Shop address, then an app (client ID and secret) or an access token | An API connection to the Admin API. The API version is set in one place. |
+| `google_sheets`: Google Sheets | **The key file Google gives a service account**, plus a sheet to try (optional) | An API connection to the Sheets API v4 that signs in with the key, read-only |
+| `directory`: Folder | A whole path on this server | `{ path }`. **Off by default**: anyone who can add one could point a step at any folder the app can read. |
+
+### Google Sheets, in the words the form uses
+
+1. In Google Cloud, go to **IAM → Service accounts**, make one, then
+   **Keys → Add key → JSON**. A file downloads.
+2. Upload that file. The connection then shows the address to share
+   with, such as `reader@project.iam.gserviceaccount.com`.
+3. Share each sheet you want to read with that address. Viewer is enough.
+
+You don't need to register an OAuth app: the key signs in by itself.
+**Test** signs in with the key. If you gave a sheet to try, it opens it
+too. A sheet that isn't shared gets an answer that names the address to
+share it with.
+
+## Wiring it into an app
+
+```js
+var connections = require('@xeplr/connections');
+
+// 1. Migrations: the table in the app's own database, and the access rows
+//    in its auth database.
+//    connections.migrationsDir      → with the app's own migrations
+//    connections.authMigrationsDir  → in XEPLR_AUTH_MIGRATIONS
+
+// 2. Once, at start.
+connections.configure({
+  types: ['database', 'api', 'shopify', 'google_sheets'],   // optional; this order is the form's
+  add: [myOwnType],                       // optional; an app's own types
+  guard: async function(info) { … },      // optional; see below
+  inUse: async function(id) { return namesOfJobsUsing(id); }   // optional; a connection in use is not removed
+});
+
+// 3. The routes, with their catalog (@xeplr/base-apis 3.3).
+routes: { '/api/connections': { router: connections.router({ requireApi: requireApi }), catalog: connections.catalog } }
+
+// 4. Steps and jobs: a saved id becomes the login for that call only.
+jobs.init({ resolveConnection: connections.resolveConnection, … });
+workflow.init({ resolveConnection: connections.resolveConnection, … });
+
+// 5. The dropdowns in the job and workflow forms.
+registerJobsUI({ optionSources: connections.optionSources('/connections') });
+```
+
+### Routes
+
+All routes sit behind the app's sign-in and company scope. A secret goes
+in and never comes back out.
+
+| Route | Permission (`apis` row) | What it does |
+|---|---|---|
+| `GET /types` | List connections (`connections:view`) | The types offered and their fields, which the form draws |
+| `GET /` | List connections | Every connection, with no login. `?type=google_sheets` or `?type=api,shopify` narrows it. |
+| `GET /:id` | List connections | One connection for its edit form: the values, minus secrets (`secretsSet` names those) |
+| `POST /:id/test` | Test a connection (`connections:view`) | Tries a saved connection → `{ ok, message }`, and keeps its status |
+| `POST /test` | Try a new connection (`connections:manage`) | Tries what was typed before saving. It calls whatever address was typed, so only people who may save get it. |
+| `POST /` | Save a connection (`connections:manage`) | `{ label, connectionType, values }` |
+| `PATCH /:id` | Save a connection | `{ label, values }`. A secret left empty keeps the saved one. |
+| `DELETE /:id` | Remove a connection (`connections:manage`) | Refused (409) while `inUse` names something. Otherwise the row is turned off (`isActive` false), so rows that name it keep a valid id. |
+
+`migrations-auth/connections_0001_access.sql` adds the access rows:
+- the menu `Connections` (the app's drawer key must be exactly that);
+- the five `apis` rows;
+- their role mappings:
+  - **view**: Super Admin, CompanyAdmin, Admin, Editor, Creator. Everyone who builds steps picks a connection.
+  - **manage**: Super Admin, CompanyAdmin, Admin.
+  - Roles an app doesn't have are skipped.
+
+A test stops when the person leaves (the request closes). The signal
+reaches the database query or the HTTP call, and every test has a time
+limit.
+
+## Rules
+
+- **It is BI's table and row format.** `connection_info` stores:
+  - `label`, `connectionType` and `dbType`;
+  - the login as one JSON object, sealed (`encryptedConnectionInfo` +
+    `encryptionSalt`, from `@xeplr/utils` `encryptSplit`);
+  - in `otherOptions`, what a list shows without unsealing (`summary`,
+    `hint`).
+
+  The migration is `IF NOT EXISTS` throughout, so an app that already
+  has the table keeps every row. It drops BI's old CHECK on
+  `connectionType`: types are checked in code, and a new type needs no
+  migration.
+- **A login is unsealed in only two places:** `resolveConnection` (just
+  before a step uses it) and Test.
+- **Tenancy comes from `@xeplr/db`'s BaseModel.** Every query is the
+  caller's company. Another company's connection is never found, so a
+  step that names it is refused, not run against something else.
+- **The host's `guard`** sees every login before it is saved
+  (`purpose: 'save'`), tried (`'test'`) or used (`'open'`), and throws to
+  refuse. On SaaS, BI uses it to refuse a login that reaches its own
+  server.
+- **A type's `name` is stored in rows.** Never rename one once
+  connections are saved with it.
+
+## Adding a type
+
+A type is a list of fields plus a few functions. The form needs no code
+for it. `lib/types/database.js` is a commented example, and
+`lib/types/fields.js` lists what a field can say: `kind`, `required`,
+`when` (shown only for a choice), `column`, `virtual`, `help`.
+
+```js
+connections.configure({ add: [{
+  name: 'acme_crm', label: 'Acme CRM', description: 'Your Acme CRM account.',
+  fields: [{ name: 'token', label: 'API token', kind: 'secret', required: true }],
+  check: function(login) { return login; },
+  summary: function(login) { return 'Acme CRM'; },
+  toConnection: function(login) { return { baseUrl: 'https://api.acme-crm.example/v1', auth: { type: 'bearer', token: login.token } }; },
+  test: async function(login, columns, { signal, timeoutMs }) { /* sign in; return 'Connected to …' or throw */ }
+}] });
+```
+
+## Tests
+
+`npm test` runs:
+- the catalog against the real router;
+- the migrations;
+- the types;
+- the store and routes against a **real Postgres**. The test makes its own
+  database and drops it afterwards; without Postgres those tests say so and
+  skip.
+
+Google's token and Sheets addresses, an API and a Shopify store are local
+HTTP servers. The sign-in really runs: a real RSA key signs the JWT, and
+the token server checks the signature.

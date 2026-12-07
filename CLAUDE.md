@@ -1,0 +1,44 @@
+# @xeplr/connections — map
+
+An app's saved connections (database servers, APIs, S3, Shopify, Google Sheets, a folder; an app's own types),
+in BI's `connection_info` table and row format. One store, a form drawn from each type's `fields`, and
+`resolveConnection` for `@xeplr/jobs` / `@xeplr/workflow-engine`. The screen is `@xeplr/ui-connections`.
+
+## Where things are
+- `index.js` — host wiring: `configure({ types, add, guard, inUse })`, `resolveConnection`, `router`, `catalog`, `optionSources(base)`, `requiredEnv`, `migrationsDir`, `authMigrationsDir`, store functions
+- `lib/types/fields.js` — the field engine: `build(fields, values, previousLogin)` → `{ login, columns }`, `formValues()` (secrets left out, named in `secretsSet`), `visibleIn()` (`when`), `describe()` (what `/types` sends)
+- `lib/types/index.js` — the registry: `BUILT_IN`, `DEFAULT` (directory off), `add`, `use`, `get`, `list`, `reset`
+- `lib/types/<type>.js` — one per type: `fields`, `check`, `summary`, `hint?`, `formValues?`, `toConnection(login, row, ctx)`, `test(login, columns, { signal, timeoutMs })`. `database.js` is the commented example
+- `lib/store.js` — `ConnectionInfo` (BaseModel, `connection_info`), `seal`/`unseal` (`encryptSplit`), `checked`, `shown`, `list`, `edit`, `add`, `save`, `remove` (isActive false), `test`, `testUnsaved`, `resolve`, `typesShown`
+- `lib/router.js` — the routes and `API` (permission names); `stopWhenGone()` aborts a test when the request closes
+- `lib/catalog.js` — every route with its group and label, plus the `Connections` menu
+- `migrations/connections_0001_connection_info.sql` — the table, IF NOT EXISTS; drops BI's connectionType CHECK
+- `migrations-auth/connections_0001_access.sql` — menu, apis rows, role grants
+
+## Flow
+- Save: `POST /` → `store.add` → `checked()` (`fields.build` → `type.check`) → `guard('save')` → `seal` → insert, with `otherOptions.summary/hint`
+- Edit form: `GET /:id` → `store.edit` → `unseal` → `fields.formValues` + `type.formValues`
+- Step runs: `@xeplr/actions resolveConnections` → `resolveConnection(id, { field, inputs })` → tenant-filtered row → `unseal` → `guard('open')` → `type.toConnection`
+- Test: `POST /:id/test` or `POST /test` → `guard('test')` → `type.test` → `{ ok, message }` (never throws for a bad login)
+
+## To change X, edit Y
+- A type's form or checks → `lib/types/<type>.js`
+- A new built-in type → new `lib/types/<x>.js` + `BUILT_IN` (and `DEFAULT` if it should be on) + README table + a test
+- What a field may say → `lib/types/fields.js` (and `describe()` if the browser needs it) + `@xeplr/ui-connections`' form
+- New route → `lib/router.js` + `lib/catalog.js` + a NEW `API` name + a NEW `migrations-auth/connections_000N_*.sql` (same change)
+- Table change → a NEW `migrations/connections_000N_*.sql`, IF NOT EXISTS: BI's table is the same one
+
+## Rules and traps
+- The row format IS BI's (`label`, `encryptedConnectionInfo`, `encryptionSalt`, `encKeyId 'env'`). Change it and BI's saved connections stop opening.
+- A type's `name` is stored in `connectionType`: never rename one.
+- Secrets never leave `store.js`: `shown()` and `edit()` carry none. `kind: 'secret'` and `'file'` are the fields kept when left empty.
+- `POST /test` is in `connections:manage`: it calls any address typed.
+- `remove` turns the row off rather than deleting it: BI's datasets, moves and models point at it.
+- `directory` is off unless a host lists it in `types`.
+- Google and Shopify addresses are `endpoint` objects so tests can point them at local servers. Production never sets them.
+- Every test passes `signal` and `timeoutMs` on to the driver or `http-request` (`system.signal`).
+
+## Test
+`npm test` — `catalog.test.js` (real router vs catalog), `register.test.js`, `types.test.js` (S3, folder on a real tmp
+dir, field errors), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; local Google
+token+Sheets, API and Shopify servers; skipped when no Postgres).

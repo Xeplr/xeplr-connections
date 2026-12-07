@@ -1,0 +1,57 @@
+// The types that need no server to check: S3 and a folder on this machine,
+// and what the field engine refuses. A real folder; no database.
+var test = require('node:test');
+var assert = require('node:assert/strict');
+var fs = require('node:fs');
+var os = require('node:os');
+var path = require('node:path');
+var fields = require('../lib/types/fields');
+var s3 = require('../lib/types/s3');
+var directory = require('../lib/types/directory');
+var api = require('../lib/types/api');
+
+function made(type, values) {
+  var b = fields.build(type.fields, values);
+  return { login: type.check(b.login, b.columns), columns: b.columns };
+}
+
+test('S3: bucket and region checked, the folder tidied, the key shown only as a hint', async function() {
+  var c = made(s3, { bucket: 'Acme-Files', region: 'ap-south-1', prefix: '/backups/', accessKeyId: 'AKIAABCDEFGHWXYZ', secretAccessKey: 's' });
+  assert.deepEqual(c.login, { bucket: 'acme-files', region: 'ap-south-1', prefix: 'backups', accessKeyId: 'AKIAABCDEFGHWXYZ', secretAccessKey: 's' });
+  assert.equal(s3.summary(c.login), 's3://acme-files/backups · ap-south-1 · key AKIA…WXYZ');
+  assert.equal(s3.toConnection(c.login), c.login);
+  assert.match(await s3.test(), /first upload is the test/);
+  assert.throws(function() { made(s3, { bucket: 'a', region: 'ap-south-1', accessKeyId: 'x', secretAccessKey: 'y' }); }, /3 to 63 lowercase/);
+  assert.throws(function() { made(s3, { bucket: 'acme', region: 'mumbai', accessKeyId: 'x', secretAccessKey: 'y' }); }, /region/);
+  assert.equal(s3.keyHint('short'), '…');
+  assert.equal(s3.keyHint(''), '');
+});
+
+test('a folder: a whole path only; Test reads the real folder and says what is wrong', async function() {
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xeplr-conn-'));
+  try {
+    var c = made(directory, { path: dir + '/./' });
+    assert.equal(c.login.path, path.normalize(dir + '/'));
+    assert.equal(directory.summary(c.login), c.login.path);
+    assert.equal(directory.toConnection(c.login), c.login);
+    assert.match(await directory.test(c.login), /^The app can read /);
+    fs.writeFileSync(path.join(dir, 'a.csv'), 'x');
+    await assert.rejects(directory.test({ path: path.join(dir, 'a.csv') }), /is a file, not a folder/);
+    await assert.rejects(directory.test({ path: path.join(dir, 'missing') }), /There is no folder at/);
+    assert.throws(function() { made(directory, { path: 'data/exports' }); }, /whole path, from \//);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('fields: numbers, JSON and choices are checked by what they are', function() {
+  assert.throws(function() { fields.build([{ name: 'port', label: 'Port', kind: 'number' }], { port: 'abc' }); }, /Port is a number/);
+  assert.throws(function() { fields.build(api.fields, { baseUrl: 'https://x.example', headers: '{nope' }); }, /Extra headers \(JSON\) is not JSON/);
+  assert.throws(function() { fields.build(api.fields, { baseUrl: 'https://x.example', 'auth.type': 'magic' }); }, /Sign in with must be one of: No sign-in, API key/);
+  assert.throws(function() { made(api, { baseUrl: 'https://x.example', headers: '[1]' }); }, /Extra headers are an object/);
+  assert.throws(function() { made(api, { baseUrl: 'https://x.example', 'auth.type': 'login', 'auth.url': '/l', 'auth.tokenPath': 't', 'auth.body': '"text"' }); }, /What to send is a JSON object/);
+  var login = made(api, { baseUrl: 'https://x.example/', 'auth.type': 'login', 'auth.url': '/l', 'auth.tokenPath': 'data.token', 'auth.body': '{"u":"a"}', 'auth.lastsSeconds': '3600' }).login;
+  assert.deepEqual(login.auth, { type: 'login', url: '/l', body: { u: 'a' }, bodyType: 'json', tokenPath: 'data.token', lastsSeconds: 3600 });
+  var form = fields.formValues(api.fields, login, {});
+  assert.equal(form.values['auth.body'], '{\n  "u": "a"\n}', 'JSON shown as text to edit');
+});
