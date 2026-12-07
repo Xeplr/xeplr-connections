@@ -1,6 +1,6 @@
 {
   "name": "@xeplr/connections",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Saved connections for xeplr apps — databases, APIs, S3, Shopify, Google Sheets: one encrypted store, a form drawn from each type's fields, and the login handed to a step only when it runs",
   "main": "index.js",
   "files": [
