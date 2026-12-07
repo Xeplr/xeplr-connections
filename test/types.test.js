@@ -55,3 +55,19 @@ test('fields: numbers, JSON and choices are checked by what they are', function(
   var form = fields.formValues(api.fields, login, {});
   assert.equal(form.values['auth.body'], '{\n  "u": "a"\n}', 'JSON shown as text to edit');
 });
+
+test('problems: every field at once, for a form — a saved secret may stay empty', function() {
+  var sheets = require('../lib/types/googleSheets');
+  assert.deepEqual(fields.problems(sheets.fields, {}), { key: 'Key file is needed.' });
+  assert.deepEqual(fields.problems(sheets.fields, {}, ['key']), {});
+  var shopify = require('../lib/types/shopify');
+  assert.deepEqual(fields.problems(shopify.fields, { signIn: 'token' }), { shop: 'Shop address is needed.', accessToken: 'Access token is needed.' });
+  assert.deepEqual(fields.problems(api.fields, { baseUrl: 'https://x', headers: '{bad', 'auth.type': 'basic', 'auth.username': 'u' }),
+    { 'auth.password': 'Password is needed.', headers: 'Extra headers (JSON) is not JSON: ' + (function() { try { JSON.parse('{bad'); } catch (e) { return e.message; } })() });
+});
+
+test('the field engine is exported on its own and requires nothing (it runs in the browser)', function() {
+  var src = fs.readFileSync(path.join(__dirname, '../lib/types/fields.js'), 'utf8');
+  assert.equal(/require\(/.test(src), false);
+  assert.equal(require('../package.json').exports['./fields'], './lib/types/fields.js');
+});

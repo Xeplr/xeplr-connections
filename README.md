@@ -148,6 +148,16 @@ connections.configure({ add: [{
 }] });
 ```
 
+## The field engine in the browser
+
+`@xeplr/connections/fields` is the same file the server uses to decide
+which fields show and what is wrong with them. It requires nothing, so a
+screen (`@xeplr/ui-connections`) imports it, and the form can never
+disagree with the server. `problems(fields, values, secretsSet)` gives
+every problem at once, by field. The peers (`@xeplr/actions`, `@xeplr/db`,
+`express`) are optional, so a browser app that installs the package for
+this file alone doesn't pull them in.
+
 ## Tests
 
 `npm test` runs:
