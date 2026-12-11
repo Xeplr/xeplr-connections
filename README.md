@@ -34,6 +34,7 @@ Peers come from the app: `@xeplr/actions` (^2.7), `@xeplr/db` (^1.1),
 | `shopify`: Shopify | Shop address, then an app (client ID and secret) or an access token | An API connection to the Admin API. The API version is set in one place. |
 | `google_sheets`: Google Sheets | **The key file Google gives a service account**, plus a sheet to try (optional) | An API connection to the Sheets API v4 that signs in with the key, read-only |
 | `slack`: Slack | **Posts with** a bot — its token (`xoxb-…`) — or a webhook — its address (`https://hooks.slack.com/services/…`) | Bot: `{ postsWith: 'bot', token }` for `@xeplr/utils`' `slack.create()` (post in any channel it is in, list channels, check). Webhook: `{ postsWith: 'webhook', webhookUrl }` for `slack.webhook()` — one channel, fixed by the address; no channel list. A login saved before the choice is a bot. **Off by default**: an app that posts to Slack lists it in `types`. The test asks Slack which workspace and bot the token is; for a webhook it sends an empty message, which Slack refuses when it knows the address, so nothing is posted. |
+| `sftp`: SFTP server | Server, port (22), user, a password or a private key (+ passphrase), **the server's key** (`SHA256:…`), a folder | The login as saved: `{ host, port, username, password \| privateKey, passphrase?, hostKey, folder? }`, which is what `@xeplr/actions`' SFTP file source takes (`file-upload` `connectionInfoId`, `move` `sourceConnectionInfoId`). **The server's key is required** — see below. **Test** signs in, checks the key and lists the folder. |
 | `directory`: Folder | A whole path on this server | `{ path }`. **Off by default**: anyone who can add one could point a step at any folder the app can read. |
 
 ### Google Sheets, in the words the form uses
@@ -77,6 +78,10 @@ workflow.init({ resolveConnection: connections.resolveConnection, … });
 // 5. The dropdowns in the job and workflow forms.
 registerJobsUI({ optionSources: connections.optionSources('/connections') });
 ```
+
+`optionSources` gives `connections` (database servers), `apis` (every type a
+step can call as an API — not databases, S3, folders or SFTP servers) and
+`connections:<type>` for each type alone (`connections:sftp` for a file step).
 
 ### Routes
 
@@ -179,12 +184,27 @@ every problem at once, by field. The peers (`@xeplr/actions`, `@xeplr/db`,
 `express`) are optional, so a browser app that installs the package for
 this file alone doesn't pull them in.
 
+### SFTP: the server's key
+
+The SFTP file source refuses a server whose key it was not given, and one
+whose key is different — otherwise anybody between the app and the server
+could answer in its place and be handed the password and the files. To
+fill the **Server key**:
+
+1. Save the connection with the field empty and press **Test**.
+2. Test fails and shows the key the server gave (`SHA256:…`).
+3. Check that key with the server's owner (`ssh-keygen -lf` on the server's
+   own key file shows it), then paste it in and Test again.
+
+Nothing trusts a key on its own. A server that changes its key fails every
+run until the new one is pasted in.
+
 ## Tests
 
 `npm test` runs:
 - the catalog against the real router;
 - the migrations;
-- the types;
+- the types (`sftp.test.js`: the form, and Test against a **real SFTP server** when `SFTP_TEST_HOST`, `SFTP_TEST_PORT`, `SFTP_TEST_USER`, `SFTP_TEST_PASSWORD`, `SFTP_TEST_HOST_KEY` are set — locally a Docker `atmoz/sftp`; skipped otherwise);
 - the store and routes against a **real Postgres**. The test makes its own
   database and drops it afterwards; without Postgres those tests say so and
   skip.

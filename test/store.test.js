@@ -119,11 +119,11 @@ after(async function() {
   if (admin) await admin.destroy();
 });
 
-test('the types a form draws: five by default, fields only — no functions', async function(t) {
+test('the types a form draws: six by default, fields only — no functions', async function(t) {
   if (skip) return t.skip(skip);
   var r = await call('GET', '/connections/types');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.dataArray.map(function(x) { return x.name; }), ['database', 'api', 's3', 'shopify', 'google_sheets']);
+  assert.deepEqual(r.body.dataArray.map(function(x) { return x.name; }), ['database', 'api', 's3', 'shopify', 'google_sheets', 'sftp']);
   var sheets = r.body.dataArray[4];
   assert.equal(sheets.label, 'Google Sheets');
   assert.deepEqual(sheets.fields.map(function(f) { return f.name + ':' + f.kind; }), ['key:file', 'testSheet:text']);

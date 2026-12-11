@@ -37,7 +37,7 @@
     "@xeplr/utils": "^2.3.0"
   },
   "peerDependencies": {
-    "@xeplr/actions": "^2.7.0",
+    "@xeplr/actions": "^2.10.0",
     "@xeplr/db": "^1.1.0",
     "express": "^4.0.0 || ^5.0.0"
   },
@@ -45,13 +45,14 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "@xeplr/actions": "^2.7.1",
+    "@xeplr/actions": "^2.10.0",
     "@xeplr/auth": "^1.11.1",
     "@xeplr/db": "^1.2.0",
     "express": "^5.3.0",
     "knex": "^3.3.0",
     "mysql2": "^3.26.1",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "ssh2-sftp-client": "^13.0.1"
   },
   "peerDependenciesMeta": {
     "@xeplr/actions": {
