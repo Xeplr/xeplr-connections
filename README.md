@@ -33,6 +33,7 @@ Peers come from the app: `@xeplr/actions` (^2.7), `@xeplr/db` (^1.1),
 | `s3`: S3 bucket | Bucket, region, folder, access key | `{ bucket, region, prefix, accessKeyId, secretAccessKey }` |
 | `shopify`: Shopify | Shop address, then an app (client ID and secret) or an access token | An API connection to the Admin API. The API version is set in one place. |
 | `google_sheets`: Google Sheets | **The key file Google gives a service account**, plus a sheet to try (optional) | An API connection to the Sheets API v4 that signs in with the key, read-only |
+| `slack`: Slack | The bot's token (`xoxb-…`) | `{ token }` for `@xeplr/utils`' `slack.create()`: post, list channels, check. **Off by default**: an app that posts to Slack lists it in `types`. The test asks Slack which workspace and bot the token is. |
 | `directory`: Folder | A whole path on this server | `{ path }`. **Off by default**: anyone who can add one could point a step at any folder the app can read. |
 
 ### Google Sheets, in the words the form uses

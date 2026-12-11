@@ -84,3 +84,36 @@ test('a file field already read (a saved key, checked again by a host) is kept a
   assert.deepEqual(made(sheets, { key: key }).login.key, key);
   assert.deepEqual(made(sheets, { key: JSON.stringify(key) }).login.key, key, 'the file as text, as a form sends it');
 });
+
+test('Slack: a bot token (xoxb-) only, off unless an app lists it; the test asks Slack who it is', async function() {
+  var http = require('node:http');
+  var slack = require('../lib/types/slack');
+  var types = require('../lib/types');
+  assert.ok(!types.list().some(function(t) { return t.name === 'slack'; }), 'not offered unless an app lists it');
+  assert.deepEqual(fields.problems(slack.fields, {}), { token: 'Bot token is needed.' });
+  assert.throws(function() { made(slack, { token: 'xoxp-123' }); }, /starts with xoxb-/);
+  var c = made(slack, { token: '  xoxb-1-2-abc ' });
+  assert.deepEqual(c.login, { token: 'xoxb-1-2-abc' });
+  assert.equal(slack.summary(c.login), 'Slack bot');
+
+  // A real HTTP server answering auth.test as Slack does.
+  var seen = [];
+  var server = http.createServer(function(req, res) {
+    seen.push({ url: req.url, auth: req.headers.authorization });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(req.headers.authorization === 'Bearer xoxb-1-2-abc'
+      ? { ok: true, team: 'Acme', team_id: 'T1', user: 'notifier', bot_id: 'B1' }
+      : { ok: false, error: 'invalid_auth' }));
+  });
+  await new Promise(function(r) { server.listen(0, '127.0.0.1', r); });
+  slack.endpoint.api = 'http://127.0.0.1:' + server.address().port;
+  try {
+    assert.deepEqual(slack.toConnection(c.login), { token: 'xoxb-1-2-abc', endpoint: slack.endpoint.api });
+    assert.equal(await slack.test(c.login, {}, { timeoutMs: 5000 }), 'Connected to Acme as notifier');
+    assert.equal(seen[0].url, '/auth.test');
+    await assert.rejects(slack.test({ token: 'xoxb-wrong' }, {}, {}), /does not accept this bot token/);
+  } finally {
+    slack.endpoint.api = null;
+    server.close();
+  }
+});
