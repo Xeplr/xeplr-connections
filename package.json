@@ -34,7 +34,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@xeplr/utils": "^2.2.0"
+    "@xeplr/utils": "^2.3.0"
   },
   "peerDependencies": {
     "@xeplr/actions": "^2.7.0",

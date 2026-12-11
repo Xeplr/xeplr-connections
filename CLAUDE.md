@@ -1,13 +1,14 @@
 # @xeplr/connections — map
 
-An app's saved connections (database servers, APIs, S3, Shopify, Google Sheets, a folder; an app's own types),
+An app's saved connections (database servers, APIs, S3, Shopify, Google Sheets, a Slack bot, a folder; an app's own types),
 in BI's `connection_info` table and row format. One store, a form drawn from each type's `fields`, and
 `resolveConnection` for `@xeplr/jobs` / `@xeplr/workflow-engine`. The screen is `@xeplr/ui-connections`.
 
 ## Where things are
 - `index.js` — host wiring: `configure({ types, add, guard, inUse })`, `resolveConnection`, `router`, `catalog`, `optionSources(base)`, `requiredEnv`, `migrationsDir`, `authMigrationsDir`, store functions
 - `lib/types/fields.js` — the field engine: `build(fields, values, previousLogin)` → `{ login, columns }`, `formValues()` (secrets left out, named in `secretsSet`), `visibleIn()` (`when`), `problems()` (every field's problem, for a form), `describe()` (what `/types` sends). Exported as `@xeplr/connections/fields` and run in the browser by `@xeplr/ui-connections`: it must require nothing
-- `lib/types/index.js` — the registry: `BUILT_IN`, `DEFAULT` (directory off), `add`, `use`, `get`, `list`, `reset`
+- `lib/slackChannels.js` — `find(q)` (every Slack connection's channels + each webhook as one choice; a minute's cache, no timer), `pick(typed, chosen)`, `functions` (`slackChannels` suggest: fills `slackChannelId`, `slackConnectionId`); exported as `slackChannels`
+- `lib/types/index.js` — the registry: `BUILT_IN`, `DEFAULT` (directory and slack off), `add`, `use`, `get`, `list`, `reset`
 - `lib/types/<type>.js` — one per type: `fields`, `check`, `summary`, `hint?`, `formValues?`, `toConnection(login, row, ctx)`, `test(login, columns, { signal, timeoutMs })`. `database.js` is the commented example
 - `lib/store.js` — `ConnectionInfo` (BaseModel, `connection_info`), `seal`/`unseal` (`encryptSplit`), `checked`, `shown`, `list`, `edit`, `add`, `save`, `remove` (isActive false), `test`, `testUnsaved`, `resolve`, `typesShown`
 - `lib/router.js` — the routes and `API` (permission names); `stopWhenGone()` aborts a test when the request closes
@@ -35,8 +36,9 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 - Secrets never leave `store.js`: `shown()` and `edit()` carry none. `kind: 'secret'` and `'file'` are the fields kept when left empty.
 - `POST /test` is in `connections:manage`: it calls any address typed.
 - `remove` turns the row off rather than deleting it: BI's datasets, moves and models point at it.
-- `directory` is off unless a host lists it in `types`.
-- Google and Shopify addresses are `endpoint` objects so tests can point them at local servers. Production never sets them.
+- `directory` and `slack` are off unless a host lists them in `types`.
+- `slack` keeps a bot token OR a webhook address (`postsWith`; no `postsWith` = bot); posting is `@xeplr/utils` `slack` (`toConnection` → `{ postsWith:'bot', token, endpoint? }` | `{ postsWith:'webhook', webhookUrl, origin? }`). A webhook's test posts an EMPTY message (Slack answers `no_text`) so the channel sees nothing.
+- Google, Shopify and Slack addresses (Slack: `endpoint.api`, `endpoint.webhooks`) are `endpoint` objects so tests can point them at local servers. Production never sets them.
 - Every test passes `signal` and `timeoutMs` on to the driver or `http-request` (`system.signal`).
 
 ## Test

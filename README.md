@@ -33,6 +33,7 @@ Peers come from the app: `@xeplr/actions` (^2.7), `@xeplr/db` (^1.1),
 | `s3`: S3 bucket | Bucket, region, folder, access key | `{ bucket, region, prefix, accessKeyId, secretAccessKey }` |
 | `shopify`: Shopify | Shop address, then an app (client ID and secret) or an access token | An API connection to the Admin API. The API version is set in one place. |
 | `google_sheets`: Google Sheets | **The key file Google gives a service account**, plus a sheet to try (optional) | An API connection to the Sheets API v4 that signs in with the key, read-only |
+| `slack`: Slack | **Posts with** a bot — its token (`xoxb-…`) — or a webhook — its address (`https://hooks.slack.com/services/…`) | Bot: `{ postsWith: 'bot', token }` for `@xeplr/utils`' `slack.create()` (post in any channel it is in, list channels, check). Webhook: `{ postsWith: 'webhook', webhookUrl }` for `slack.webhook()` — one channel, fixed by the address; no channel list. A login saved before the choice is a bot. **Off by default**: an app that posts to Slack lists it in `types`. The test asks Slack which workspace and bot the token is; for a webhook it sends an empty message, which Slack refuses when it knows the address, so nothing is posted. |
 | `directory`: Folder | A whole path on this server | `{ path }`. **Off by default**: anyone who can add one could point a step at any folder the app can read. |
 
 ### Google Sheets, in the words the form uses
@@ -104,6 +105,26 @@ in and never comes back out.
 A test stops when the person leaves (the request closes). The signal
 reaches the database query or the HTTP call, and every test has a time
 limit.
+
+## Slack: where a message can go
+
+`slackChannels` lists every place a Slack message can go, across every saved
+Slack connection of the company: each **bot**'s channels (asked of Slack,
+kept a minute) and each **webhook** as one choice, since its address is its
+channel. Tokens never come back: only the connection's id and label.
+
+```js
+const { slackChannels } = require('@xeplr/connections')
+await slackChannels.find('ship', { signal })
+// → { channels: [{ name, channelId, connectionId, connectionLabel, isPrivate, viaWebhook }],
+//     problems: ['Old bot: Slack does not accept this bot token…'], connections: 3 }
+await slackChannels.pick('#shipments', { connectionId, channelId })   // the one typed, preferring the one chosen; { none } when nowhere
+actions.register(slackChannels.functions[0])   // `slackChannels`, a suggest function for a channel box
+```
+
+The suggest function fills `slackChannelId` and `slackConnectionId` on the
+form when a choice is picked. A connection Slack refuses is left out and named
+in `problems`, so one bad token does not empty the box.
 
 ## Rules
 
