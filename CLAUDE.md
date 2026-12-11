@@ -36,8 +36,8 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 - `POST /test` is in `connections:manage`: it calls any address typed.
 - `remove` turns the row off rather than deleting it: BI's datasets, moves and models point at it.
 - `directory` and `slack` are off unless a host lists them in `types`.
-- `slack` keeps only the token; posting is `@xeplr/utils` `slack` (`toConnection` → `{ token, endpoint? }`).
-- Google, Shopify and Slack addresses are `endpoint` objects so tests can point them at local servers. Production never sets them.
+- `slack` keeps a bot token OR a webhook address (`postsWith`; no `postsWith` = bot); posting is `@xeplr/utils` `slack` (`toConnection` → `{ postsWith:'bot', token, endpoint? }` | `{ postsWith:'webhook', webhookUrl, origin? }`). A webhook's test posts an EMPTY message (Slack answers `no_text`) so the channel sees nothing.
+- Google, Shopify and Slack addresses (Slack: `endpoint.api`, `endpoint.webhooks`) are `endpoint` objects so tests can point them at local servers. Production never sets them.
 - Every test passes `signal` and `timeoutMs` on to the driver or `http-request` (`system.signal`).
 
 ## Test

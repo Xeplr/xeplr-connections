@@ -93,7 +93,7 @@ test('Slack: a bot token (xoxb-) only, off unless an app lists it; the test asks
   assert.deepEqual(fields.problems(slack.fields, {}), { token: 'Bot token is needed.' });
   assert.throws(function() { made(slack, { token: 'xoxp-123' }); }, /starts with xoxb-/);
   var c = made(slack, { token: '  xoxb-1-2-abc ' });
-  assert.deepEqual(c.login, { token: 'xoxb-1-2-abc' });
+  assert.deepEqual(c.login, { postsWith: 'bot', token: 'xoxb-1-2-abc' });
   assert.equal(slack.summary(c.login), 'Slack bot');
 
   // A real HTTP server answering auth.test as Slack does.
@@ -108,12 +108,51 @@ test('Slack: a bot token (xoxb-) only, off unless an app lists it; the test asks
   await new Promise(function(r) { server.listen(0, '127.0.0.1', r); });
   slack.endpoint.api = 'http://127.0.0.1:' + server.address().port;
   try {
-    assert.deepEqual(slack.toConnection(c.login), { token: 'xoxb-1-2-abc', endpoint: slack.endpoint.api });
+    assert.deepEqual(slack.toConnection(c.login), { postsWith: 'bot', token: 'xoxb-1-2-abc', endpoint: slack.endpoint.api });
+    // A login saved before "Posts with" existed is a bot.
+    assert.deepEqual(slack.toConnection({ token: 'xoxb-old' }), { postsWith: 'bot', token: 'xoxb-old', endpoint: slack.endpoint.api });
     assert.equal(await slack.test(c.login, {}, { timeoutMs: 5000 }), 'Connected to Acme as notifier');
     assert.equal(seen[0].url, '/auth.test');
     await assert.rejects(slack.test({ token: 'xoxb-wrong' }, {}, {}), /does not accept this bot token/);
   } finally {
     slack.endpoint.api = null;
+    server.close();
+  }
+});
+
+test('Slack: a webhook (one channel) — Slack\'s address only; the test sends an empty message Slack refuses, so nothing is posted', async function() {
+  var http = require('node:http');
+  var slack = require('../lib/types/slack');
+  var url = 'https://hooks.slack.com/services/T1/B1/abc';
+  assert.deepEqual(fields.problems(slack.fields, { postsWith: 'webhook' }), { webhookUrl: 'Webhook address is needed.' });
+  assert.throws(function() { made(slack, { postsWith: 'webhook', webhookUrl: 'https://evil.example/services/x' }); }, /hooks\.slack\.com\/services/);
+  var c = made(slack, { postsWith: 'webhook', webhookUrl: ' ' + url + ' ', token: 'xoxb-ignored' });
+  assert.deepEqual(c.login, { postsWith: 'webhook', webhookUrl: url });
+  assert.equal(slack.summary(c.login), 'Slack webhook (one channel)');
+  assert.deepEqual(slack.toConnection(c.login), { postsWith: 'webhook', webhookUrl: url });
+
+  // A real HTTP server answering as hooks.slack.com does: an empty message
+  // is refused with no_text when the address is known.
+  var seen = [];
+  var server = http.createServer(function(req, res) {
+    var body = '';
+    req.on('data', function(d) { body += d; });
+    req.on('end', function() {
+      seen.push({ url: req.url, body: JSON.parse(body) });
+      var known = req.url === '/services/T1/B1/abc';
+      res.writeHead(known ? 400 : 404, { 'content-type': 'text/plain' });
+      res.end(known ? 'no_text' : 'no_service');
+    });
+  });
+  await new Promise(function(r) { server.listen(0, '127.0.0.1', r); });
+  slack.endpoint.webhooks = 'http://127.0.0.1:' + server.address().port;
+  try {
+    assert.deepEqual(slack.toConnection(c.login), { postsWith: 'webhook', webhookUrl: slack.endpoint.webhooks + '/services/T1/B1/abc', origin: slack.endpoint.webhooks });
+    assert.equal(await slack.test(c.login, {}, { timeoutMs: 5000 }), 'Slack knows this webhook address');
+    assert.equal(seen[0].body.text, '', 'nothing a channel would show');
+    await assert.rejects(slack.test({ postsWith: 'webhook', webhookUrl: 'https://hooks.slack.com/services/T1/B1/gone' }, {}, { timeoutMs: 5000 }), /no longer knows this webhook/);
+  } finally {
+    slack.endpoint.webhooks = null;
     server.close();
   }
 });
