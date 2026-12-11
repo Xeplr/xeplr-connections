@@ -40,11 +40,14 @@ function configure(opts) {
  *   apis                APIs and services (http-request, the service readers)
  *   connections:<type>  one type only, e.g. connections:google_sheets
  */
+// Types that are not an API a step can call: a database, storage, a file server.
+var NOT_API = ['database', 's3', 'directory', 'sftp'];
+
 function optionSources(base) {
   var b = String(base || '').replace(/\/+$/, '');
   var out = {
     connections: { url: b + '/?type=database', label: 'label' },
-    apis: { url: b + '/?type=' + types.list().map(function(t) { return t.name; }).filter(function(n) { return n !== 'database' && n !== 's3' && n !== 'directory'; }).join(','), label: 'label' }
+    apis: { url: b + '/?type=' + types.list().map(function(t) { return t.name; }).filter(function(n) { return NOT_API.indexOf(n) === -1; }).join(','), label: 'label' }
   };
   types.list().forEach(function(t) { out['connections:' + t.name] = { url: b + '/?type=' + t.name, label: 'label' }; });
   return out;
