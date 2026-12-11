@@ -69,6 +69,11 @@ module.exports = {
   types: { list: store.typesShown, get: types.get, add: types.add },
   ConnectionInfo: store.ConnectionInfo,
 
+  // Where a Slack message can go, across every saved Slack connection: each
+  // bot's channels and each webhook (lib/slackChannels.js). `functions` are
+  // screen functions an app registers with @xeplr/actions (a channel box).
+  slackChannels: require('./lib/slackChannels'),
+
   // Saved logins are sealed with it: a host spreads this into env.required.js.
   requiredEnv: ['ENCRYPTION_KEY'],
   migrationsDir: path.join(__dirname, 'migrations'),

@@ -106,6 +106,26 @@ A test stops when the person leaves (the request closes). The signal
 reaches the database query or the HTTP call, and every test has a time
 limit.
 
+## Slack: where a message can go
+
+`slackChannels` lists every place a Slack message can go, across every saved
+Slack connection of the company: each **bot**'s channels (asked of Slack,
+kept a minute) and each **webhook** as one choice, since its address is its
+channel. Tokens never come back: only the connection's id and label.
+
+```js
+const { slackChannels } = require('@xeplr/connections')
+await slackChannels.find('ship', { signal })
+// → { channels: [{ name, channelId, connectionId, connectionLabel, isPrivate, viaWebhook }],
+//     problems: ['Old bot: Slack does not accept this bot token…'], connections: 3 }
+await slackChannels.pick('#shipments', { connectionId, channelId })   // the one typed, preferring the one chosen; { none } when nowhere
+actions.register(slackChannels.functions[0])   // `slackChannels`, a suggest function for a channel box
+```
+
+The suggest function fills `slackChannelId` and `slackConnectionId` on the
+form when a choice is picked. A connection Slack refuses is left out and named
+in `problems`, so one bad token does not empty the box.
+
 ## Rules
 
 - **It is BI's table and row format.** `connection_info` stores:

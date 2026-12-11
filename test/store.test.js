@@ -333,3 +333,77 @@ test('a row BI saved before this package (no summary kept) lists and is used as 
   var login = await db.runWithMt({ mtId1: 'acme' }, function() { return connections.resolveConnection('bi-old-row'); });
   assert.deepEqual(login.auth, { type: 'apiKey', in: 'header', name: 'X-Shopify-Access-Token', value: 'shpat_old' });
 });
+
+test('Slack: where a message can go — every bot\'s channels and every webhook, this company\'s only', async function(t) {
+  if (skip) return t.skip(skip);
+  var http = require('node:http');
+  var asked = 0;
+  var slackApi = http.createServer(function(req, res) {
+    var body = '';
+    req.on('data', function(c) { body += c; });
+    req.on('end', function() {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (req.url === '/auth.test') return res.end(JSON.stringify({ ok: true, team: 'Acme', user: 'notifier' }));
+      if (req.url === '/conversations.list') {
+        asked++;
+        return res.end(JSON.stringify(req.headers.authorization === 'Bearer xoxb-good'
+          ? { ok: true, channels: [{ id: 'C1', name: 'shipments' }, { id: 'C2', name: 'ops-alerts', is_private: true }] }
+          : { ok: false, error: 'invalid_auth' }));
+      }
+      res.end(JSON.stringify({ ok: false, error: 'unknown_method' }));
+    });
+  });
+  await new Promise(function(r) { slackApi.listen(0, '127.0.0.1', r); });
+  var slackType = require('../lib/types/slack');
+  slackType.endpoint.api = 'http://127.0.0.1:' + slackApi.address().port;
+  connections.configure({ types: ['database', 'slack'] });
+  var sc = connections.slackChannels;
+  sc._cache.clear();
+  try {
+    var r = await call('POST', '/connections', { label: 'Shipping bot', connectionType: 'slack', values: { postsWith: 'bot', token: 'xoxb-good' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    var bot = r.body.id;
+    r = await call('POST', '/connections', { label: 'Ops webhook', connectionType: 'slack', values: { postsWith: 'webhook', webhookUrl: 'https://hooks.slack.com/services/T1/B1/x' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    var hook = r.body.id;
+    r = await call('POST', '/connections', { label: 'Old bot', connectionType: 'slack', values: { token: 'xoxb-bad' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    // Another company's bot is never offered here.
+    r = await call('POST', '/connections', { label: 'Their bot', connectionType: 'slack', values: { token: 'xoxb-good' } }, 'globex');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+
+    var found = await db.runWithMt({ mtId1: 'acme' }, function() { return sc.find(''); });
+    assert.equal(found.connections, 3);
+    assert.ok(found.channels.some(function(c) { return c.name === 'shipments' && c.connectionId === bot && !c.isPrivate; }));
+    assert.ok(found.channels.some(function(c) { return c.name === 'ops-alerts' && c.isPrivate; }));
+    assert.ok(found.channels.some(function(c) { return c.viaWebhook && c.connectionId === hook; }));
+    assert.equal(found.channels.length, 3);
+    assert.equal(found.problems.length, 1);
+    assert.match(found.problems[0], /^Old bot: Slack does not accept this bot token/);
+    assert.ok(!/xoxb-(good|bad)/.test(JSON.stringify(found)), 'no token goes back');
+
+    var before = asked;
+    var some = await db.runWithMt({ mtId1: 'acme' }, function() { return sc.find('#ship'); });
+    assert.deepEqual(some.channels.map(function(c) { return c.name; }), ['shipments']);
+    assert.equal(asked, before + 1, 'the good bot\'s list came from the minute\'s cache; only the refused one was asked again');
+
+    var picked = await db.runWithMt({ mtId1: 'acme' }, function() { return sc.pick('#Shipments'); });
+    assert.equal(picked.channelId, 'C1');
+    assert.equal(picked.connectionId, bot);
+    assert.equal((await db.runWithMt({ mtId1: 'acme' }, function() { return sc.pick('Ops webhook'); })).connectionId, hook);
+    assert.equal((await db.runWithMt({ mtId1: 'acme' }, function() { return sc.pick('nowhere'); })).none, true);
+    assert.equal(await sc.pick(''), null);
+
+    var offered = await db.runWithMt({ mtId1: 'acme' }, function() { return sc.functions[0].execute({ query: { q: 's' } }); });
+    assert.deepEqual(offered.map(function(o) { return o.label; }).sort(), ['#ops-alerts', '#shipments', 'Ops webhook']);
+    var shipments = offered.find(function(o) { return o.label === '#shipments'; });
+    assert.deepEqual(shipments.fill, { slackChannelId: 'C1', slackConnectionId: bot });
+    assert.equal(shipments.sub, 'Shipping bot');
+    assert.match(offered.find(function(o) { return o.label === 'Ops webhook'; }).sub, /^Webhook/);
+    assert.equal(sc.functions[0].event, 'suggest');
+  } finally {
+    slackType.endpoint.api = null;
+    slackApi.closeAllConnections();
+    slackApi.close();
+  }
+});
