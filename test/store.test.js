@@ -61,6 +61,34 @@ function googleServer() {
     if (req.headers['x-shopify-access-token'] !== 'shpat_x') return res.status(401).json({ errors: 'no' });
     res.json({ data: { shop: { name: 'Acme Store' }, currentAppInstallation: { accessScopes: [{ handle: 'read_reports' }] } } });
   });
+  // Meta's Graph API, as far as a system user's token goes: who it is, its
+  // permissions, and its ad accounts over two pages (paging.next is a whole
+  // address on the same host, as Meta sends it).
+  var META = { 'EAAgood': ['ads_read'], 'EAAnoads': ['public_profile'], 'EAAnoaccounts': ['ads_read'] };
+  function metaToken(req, res) {
+    var token = String(req.headers.authorization || '').replace(/^Bearer /, '');
+    if (!META[token]) { res.status(400).json({ error: { message: 'Invalid OAuth access token.', type: 'OAuthException', code: 190 } }); return null; }
+    return token;
+  }
+  app.get('/v26.0/me', function(req, res) {
+    if (metaToken(req, res)) res.json({ id: '6100', name: 'xeplr reader' });
+  });
+  app.get('/v26.0/me/permissions', function(req, res) {
+    var token = metaToken(req, res);
+    if (token) res.json({ data: META[token].map(function(p) { return { permission: p, status: 'granted' }; }).concat([{ permission: 'ads_management', status: 'declined' }]) });
+  });
+  app.get('/v26.0/me/adaccounts', function(req, res) {
+    var token = metaToken(req, res);
+    if (!token) return;
+    if (token === 'EAAnoaccounts') return res.json({ data: [] });
+    if (req.query.after !== 'p2') {
+      return res.json({ data: [{ id: 'act_111', account_id: '111', name: 'Acme India', currency: 'INR', timezone_name: 'Asia/Kolkata', account_status: 1 },
+        { id: 'act_222', account_id: '222', name: 'Acme US', currency: 'USD', timezone_name: 'America/New_York', account_status: 2 }],
+        paging: { cursors: { after: 'p2' }, next: global.googleBase + '/v26.0/me/adaccounts?after=p2&limit=200' } });
+    }
+    res.json({ data: [{ id: 'act_333', account_id: '333', name: 'Acme UK', currency: 'GBP', timezone_name: 'Europe/London', account_status: 1 },
+      { id: 'act_444', account_id: '444', name: 'Acme EU', currency: 'EUR', timezone_name: 'Europe/Berlin', account_status: 101 }], paging: { cursors: {} } });
+  });
   return new Promise(function(resolve) { var s = app.listen(0, '127.0.0.1', function() { resolve(s); }); });
 }
 
@@ -96,6 +124,7 @@ before(async function() {
   var g = 'http://127.0.0.1:' + google.address().port;
   require('../lib/types/googleSheets').endpoint.baseUrl = g + '/v4';
   require('../lib/types/shopify').endpoint.origin = function() { return g; };
+  require('../lib/types/metaAds').endpoint.origin = g;
   var pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   publicKey = pair.publicKey;
   keyFile = { type: 'service_account', project_id: 'acme-data', client_email: 'reader@acme-data.iam.gserviceaccount.com',
@@ -119,11 +148,11 @@ after(async function() {
   if (admin) await admin.destroy();
 });
 
-test('the types a form draws: six by default, fields only — no functions', async function(t) {
+test('the types a form draws: seven by default, fields only — no functions', async function(t) {
   if (skip) return t.skip(skip);
   var r = await call('GET', '/connections/types');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.dataArray.map(function(x) { return x.name; }), ['database', 'api', 's3', 'shopify', 'google_sheets', 'sftp']);
+  assert.deepEqual(r.body.dataArray.map(function(x) { return x.name; }), ['database', 'api', 's3', 'shopify', 'google_sheets', 'meta_ads', 'sftp']);
   var sheets = r.body.dataArray[4];
   assert.equal(sheets.label, 'Google Sheets');
   assert.deepEqual(sheets.fields.map(function(f) { return f.name + ':' + f.kind; }), ['key:file', 'testSheet:text']);
@@ -272,6 +301,41 @@ test('Shopify: the shop typed short, the app signs in, Test names the store', as
   assert.deepEqual(form.body.secretsSet, ['clientSecret']);
   var bad = await call('POST', '/connections', { label: 'Bad shop', connectionType: 'shopify', values: { shop: 'acme.com', signIn: 'token', accessToken: 'x' } });
   assert.equal(bad.body.code, 'SHOP_INVALID');
+});
+
+test('Meta Ads: the token saved sealed, Test names who and the ad accounts, refusals in plain words', async function(t) {
+  if (skip) return t.skip(skip);
+  var r = await call('POST', '/connections', { label: 'Acme ads', connectionType: 'meta_ads', values: { token: ' Bearer EAAgood ' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.summary, 'Graph API v26.0');
+  var tried = await call('POST', '/connections/' + r.body.id + '/test');
+  assert.deepEqual(tried.body, { ok: true, message: 'Connected as xeplr reader: 4 ad accounts (Acme India, Acme US, Acme UK, …)' });
+  var form = await call('GET', '/connections/' + r.body.id);
+  assert.deepEqual(form.body.values, {});
+  assert.deepEqual(form.body.secretsSet, ['token']);
+  var row = await knex('connection_info').where({ id: r.body.id }).first();
+  assert.equal(row.encryptedConnectionInfo.indexOf('EAAgood'), -1, 'sealed');
+  var login = await db.runWithMt({ mtId1: 'acme' }, function() { return connections.resolveConnection(r.body.id); });
+  assert.deepEqual(login, { baseUrl: global.googleBase + '/v26.0', auth: { type: 'bearer', token: 'EAAgood' } });
+
+  var meta = require('../lib/types/metaAds');
+  var accounts = await meta.adAccounts({ token: 'EAAgood' });
+  assert.deepEqual(accounts.map(function(a) { return a.id + ' ' + a.currency + ' ' + a.status; }),
+    ['act_111 INR active', 'act_222 USD disabled', 'act_333 GBP active', 'act_444 EUR closed']);
+  assert.equal(accounts[0].accountId, '111');
+  assert.equal(accounts[0].timezone, 'Asia/Kolkata');
+
+  var expired = await call('POST', '/connections/test', { connectionType: 'meta_ads', values: { token: 'EAAold' } });
+  assert.equal(expired.body.ok, false);
+  assert.match(expired.body.message, /Meta refused the token: Invalid OAuth access token\. Generate a new one/);
+  var noAds = await call('POST', '/connections/test', { connectionType: 'meta_ads', values: { token: 'EAAnoads' } });
+  assert.match(noAds.body.message, /Signed in as xeplr reader, but the token cannot read ads\. .*ads_read/);
+  var none = await call('POST', '/connections/test', { connectionType: 'meta_ads', values: { token: 'EAAnoaccounts' } });
+  assert.match(none.body.message, /sees no ad accounts\. .*Assign assets/);
+  var spaced = await call('POST', '/connections', { label: 'Broken ads', connectionType: 'meta_ads', values: { token: 'EAA part two' } });
+  assert.equal(spaced.body.code, 'TOKEN_INVALID');
+  var empty = await call('POST', '/connections', { label: 'Empty ads', connectionType: 'meta_ads', values: {} });
+  assert.equal(empty.body.code, 'FIELD_REQUIRED');
 });
 
 test('lists by type, names unique, unknown and switched-off types refused', async function(t) {
