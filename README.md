@@ -147,6 +147,25 @@ The suggest function fills `slackChannelId` and `slackConnectionId` on the
 form when a choice is picked. A connection Slack refuses is left out and named
 in `problems`, so one bad token does not empty the box.
 
+## A connection box on a screen: `connectionChoices`
+
+A screen field that picks one of the company's saved connections by name:
+an `autocomplete` whose suggestions are the saved connections of the types
+you name, and picking one fills a hidden field with its id. Only the id and
+the label come back, never a login.
+
+```js
+const { connectionChoices } = require('@xeplr/connections')
+connectionChoices.functions({ name: 'apiConnections', types: ['api'], fill: 'apiConnectionId' }).forEach(actions.register)
+// the screen: { "type": "autocomplete", "name": "connection", "suggestFrom": "apiConnections" } + a hidden "apiConnectionId"
+
+await connectionChoices.pick('Orders API', ['api'], chosenId)   // in a beforeSave: the name typed → { id, label, … }, or null
+```
+
+Each suggestion reads the connection's name, with its type and summary
+under it. `pick` matches the name exactly, ignoring case, and prefers the
+connection already chosen when two share a name.
+
 ## Rules
 
 - **It is BI's table and row format.** `connection_info` stores:

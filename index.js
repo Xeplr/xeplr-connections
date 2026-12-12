@@ -76,6 +76,9 @@ module.exports = {
   // bot's channels and each webhook (lib/slackChannels.js). `functions` are
   // screen functions an app registers with @xeplr/actions (a channel box).
   slackChannels: require('./lib/slackChannels'),
+  // A saved connection picked by its name, for a screen's connection box
+  // (lib/connectionChoices.js): `functions({ name, types, fill })`, `pick`.
+  connectionChoices: require('./lib/connectionChoices'),
 
   // Saved logins are sealed with it: a host spreads this into env.required.js.
   requiredEnv: ['ENCRYPTION_KEY'],
