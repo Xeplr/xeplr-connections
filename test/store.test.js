@@ -77,11 +77,15 @@ async function call(method, url, body, company) {
 }
 
 before(async function() {
-  admin = knexLib({ client: 'pg', connection: { database: 'postgres' } });
+  // PG_HOST / PG_PORT / PG_USER / PG_PASSWORD when set (CI); else this machine's own Postgres as its user.
+  var pg = process.env.PG_HOST
+    ? { host: process.env.PG_HOST, port: Number(process.env.PG_PORT || 5432), user: process.env.PG_USER, password: process.env.PG_PASSWORD || '' }
+    : { user: os.userInfo().username };
+  admin = knexLib({ client: 'pg', connection: Object.assign({}, pg, { database: 'postgres' }) });
   try { await admin.raw('SELECT 1'); } catch (err) { skip = 'no Postgres available (' + err.message + ')'; return; }
   await admin.raw('DROP DATABASE IF EXISTS ??', [DB]);
   await admin.raw('CREATE DATABASE ??', [DB]);
-  knex = knexLib({ client: 'pg', connection: { database: DB, user: os.userInfo().username } });
+  knex = knexLib({ client: 'pg', connection: Object.assign({}, pg, { database: DB }) });
   await knex.raw(fs.readFileSync(path.join(__dirname, '../migrations/connections_0001_connection_info.sql'), 'utf8'));
   // Twice: a re-run (or BI's own table) changes nothing.
   await knex.raw(fs.readFileSync(path.join(__dirname, '../migrations/connections_0001_connection_info.sql'), 'utf8'));
@@ -312,6 +316,31 @@ test('lists by type, names unique, unknown and switched-off types refused', asyn
   assert.equal(folder.body.code, 'CONNECTION_TYPE_UNKNOWN');
   var noName = await call('POST', '/connections', { connectionType: 'api', values: {} });
   assert.equal(noName.body.code, 'LABEL_REQUIRED');
+});
+
+test('connectionChoices: a connection box suggests this company\'s connections by name, fills the id, and picks a typed name', async function(t) {
+  if (skip) return t.skip(skip);
+  var choices = connections.connectionChoices;
+  var fn = choices.functions({ name: 'apiConnections', types: ['api', 'shopify'], fill: 'apiConnectionId' })[0];
+  assert.deepEqual([fn.name, fn.event], ['apiConnections', 'suggest']);
+  var got = await db.runWithMt({ mtId1: 'acme' }, function() { return fn.execute({ query: { q: 'bank' } }); });
+  assert.equal(got.length, 1);
+  assert.equal(got[0].value, 'Bank API');
+  assert.match(got[0].sub, /^API · /);
+  assert.deepEqual(Object.keys(got[0].fill), ['apiConnectionId']);
+  var every = await db.runWithMt({ mtId1: 'acme' }, function() { return fn.execute({ query: {} }); });
+  assert.deepEqual(every.map(function(c) { return c.value; }), ['Acme shop', 'Bank API']);
+  assert.ok(!JSON.stringify(every).includes('right-token'), 'no login leaves');
+  var other = await db.runWithMt({ mtId1: 'globex' }, function() { return fn.execute({ query: { q: 'bank' } }); });
+  assert.deepEqual(other, [], 'another company sees none');
+
+  var hit = await db.runWithMt({ mtId1: 'acme' }, function() { return choices.pick(' bank api ', ['api']); });
+  assert.equal(hit.id, got[0].fill.apiConnectionId);
+  assert.equal(await db.runWithMt({ mtId1: 'acme' }, function() { return choices.pick('Nobody', ['api']); }), null);
+  assert.equal(await choices.pick('', ['api']), null);
+  assert.throws(function() { choices.functions({ name: 'x', types: [], fill: 'id' }); }, /which connection types/);
+  assert.throws(function() { choices.functions({ name: 'bad name', types: ['api'], fill: 'id' }); }, /`name`/);
+  assert.throws(function() { choices.functions({ name: 'ok', types: ['api'] }); }, /`fill`/);
 });
 
 test('removing: refused while something uses it; then gone from lists and from steps', async function(t) {

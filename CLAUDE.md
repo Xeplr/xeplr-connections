@@ -8,6 +8,7 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 - `index.js` — host wiring: `configure({ types, add, guard, inUse })`, `resolveConnection`, `router`, `catalog`, `optionSources(base)`, `requiredEnv`, `migrationsDir`, `authMigrationsDir`, store functions
 - `lib/types/fields.js` — the field engine: `build(fields, values, previousLogin)` → `{ login, columns }`, `formValues()` (secrets left out, named in `secretsSet`), `visibleIn()` (`when`), `problems()` (every field's problem, for a form), `describe()` (what `/types` sends). Exported as `@xeplr/connections/fields` and run in the browser by `@xeplr/ui-connections`: it must require nothing
 - `lib/slackChannels.js` — `find(q)` (every Slack connection's channels + each webhook as one choice; a minute's cache, no timer), `pick(typed, chosen)`, `functions` (`slackChannels` suggest: fills `slackChannelId`, `slackConnectionId`); exported as `slackChannels`
+- `lib/connectionChoices.js` — a connection box: `functions({ name, types, fill })` (one `suggest`: saved connections of those types by name, fills the hidden id field), `find(q, types)`, `pick(typed, types, chosenId)`; exported as `connectionChoices`
 - `lib/types/index.js` — the registry: `BUILT_IN`, `DEFAULT` (directory and slack off), `add`, `use`, `get`, `list`, `reset`
 - `lib/types/<type>.js` — one per type: `fields`, `check`, `summary`, `hint?`, `formValues?`, `toConnection(login, row, ctx)`, `test(login, columns, { signal, timeoutMs })`. `database.js` is the commented example
 - `lib/store.js` — `ConnectionInfo` (BaseModel, `connection_info`), `seal`/`unseal` (`encryptSplit`), `checked`, `shown`, `list`, `edit`, `add`, `save`, `remove` (isActive false), `test`, `testUnsaved`, `resolve`, `typesShown`
@@ -45,5 +46,5 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 
 ## Test
 `npm test` — `catalog.test.js` (real router vs catalog), `register.test.js`, `types.test.js` (S3, folder on a real tmp
-dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `metaAds.test.js` (form; Test + ad accounts on the local Graph API in `test/metaServer.js`, no DB; real Meta with `META_TEST_TOKEN`), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; local Google
+dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `metaAds.test.js` (form; Test + ad accounts on the local Graph API in `test/metaServer.js`, no DB; real Meta with `META_TEST_TOKEN`), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; `PG_HOST`/`PG_PORT`/`PG_USER`/`PG_PASSWORD` when set — CI starts a Postgres — else this machine's own; local Google
 token+Sheets, API, Shopify and Meta Graph servers; skipped when no Postgres).
