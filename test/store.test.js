@@ -15,6 +15,11 @@ var express = require('express');
 var knexLib = require('knex');
 
 var DB = 'xeplr_connections_test_' + process.pid;
+// PG_HOST / PG_PORT / PG_USER / PG_PASSWORD when set (CI); else this machine's own Postgres as its user.
+var PG = process.env.PG_HOST
+  ? { host: process.env.PG_HOST, port: Number(process.env.PG_PORT || 5432), user: process.env.PG_USER, password: process.env.PG_PASSWORD || '' }
+  : { user: os.userInfo().username };
+var PG_USER = PG.user;
 var admin, knex, server, base, google, skip = null;
 var connections, db, actions, keyFile, publicKey;
 var issued = new Set();
@@ -77,10 +82,7 @@ async function call(method, url, body, company) {
 }
 
 before(async function() {
-  // PG_HOST / PG_PORT / PG_USER / PG_PASSWORD when set (CI); else this machine's own Postgres as its user.
-  var pg = process.env.PG_HOST
-    ? { host: process.env.PG_HOST, port: Number(process.env.PG_PORT || 5432), user: process.env.PG_USER, password: process.env.PG_PASSWORD || '' }
-    : { user: os.userInfo().username };
+  var pg = PG;
   admin = knexLib({ client: 'pg', connection: Object.assign({}, pg, { database: 'postgres' }) });
   try { await admin.raw('SELECT 1'); } catch (err) { skip = 'no Postgres available (' + err.message + ')'; return; }
   await admin.raw('DROP DATABASE IF EXISTS ??', [DB]);
@@ -227,14 +229,14 @@ test('the edit form: no secret comes back; an empty secret keeps the saved one',
 
 test('a database server: saved, its edit form, Test connects for real, and a step gets { dbType, connection }', async function(t) {
   if (skip) return t.skip(skip);
-  var r = await call('POST', '/connections', { label: 'Local Postgres', connectionType: 'database', values: { dbType: 'postgres', host: 'localhost', user: os.userInfo().username, database: DB } });
+  var r = await call('POST', '/connections', { label: 'Local Postgres', connectionType: 'database', values: Object.assign({ dbType: 'postgres', host: 'localhost', user: PG_USER, database: DB }, PG.password ? { password: PG.password } : {}) });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.summary, 'PostgreSQL · ' + os.userInfo().username + '@localhost:5432/' + DB);
+  assert.equal(r.body.summary, 'PostgreSQL · ' + PG_USER + '@localhost:5432/' + DB);
   assert.equal(r.body.dbType, 'postgres');
   var tried = await call('POST', '/connections/' + r.body.id + '/test');
   assert.deepEqual(tried.body, { ok: true, message: 'Connected to PostgreSQL at localhost' });
   var form = await call('GET', '/connections/' + r.body.id);
-  assert.deepEqual(form.body.values, { dbType: 'postgres', host: 'localhost', port: 5432, user: os.userInfo().username, database: DB });
+  assert.deepEqual(form.body.values, { dbType: 'postgres', host: 'localhost', port: 5432, user: PG_USER, database: DB });
 
   var input = await db.runWithMt({ mtId1: 'acme' }, function() {
     return actions.resolveConnections({ sourceConnectionInfoId: r.body.id, sourceDatabase: 'postgres' }, connections.resolveConnection);
