@@ -45,5 +45,5 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 
 ## Test
 `npm test` — `catalog.test.js` (real router vs catalog), `register.test.js`, `types.test.js` (S3, folder on a real tmp
-dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `metaAds.test.js` (form; Test on real Meta with `META_TEST_TOKEN`), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; local Google
+dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `metaAds.test.js` (form; Test + ad accounts on the local Graph API in `test/metaServer.js`, no DB; real Meta with `META_TEST_TOKEN`), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; local Google
 token+Sheets, API, Shopify and Meta Graph servers; skipped when no Postgres).
