@@ -31,7 +31,7 @@ test('optionSources: database servers, APIs and services, and each type alone', 
   connections.configure();
   var s = connections.optionSources('/connections/');
   assert.equal(s.connections.url, '/connections/?type=database');
-  assert.equal(s.apis.url, '/connections/?type=api,shopify,google_sheets');
+  assert.equal(s.apis.url, '/connections/?type=api,shopify,google_sheets,meta_ads');
   assert.equal(s['connections:google_sheets'].url, '/connections/?type=google_sheets');
   assert.equal(s['connections:sftp'].url, '/connections/?type=sftp', 'a file server is not an API: its own list only');
 });

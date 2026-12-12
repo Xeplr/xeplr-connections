@@ -1,7 +1,7 @@
 # @xeplr/connections
 
 Saved connections for xeplr apps: database servers, APIs, S3 buckets,
-Shopify stores and Google Sheets. It gives you:
+Shopify stores, Google Sheets and Meta ad accounts. It gives you:
 
 - one encrypted store in the app's own database;
 - a form drawn from each type's fields;
@@ -33,6 +33,7 @@ Peers come from the app: `@xeplr/actions` (^2.7), `@xeplr/db` (^1.1),
 | `s3`: S3 bucket | Bucket, region, folder, access key | `{ bucket, region, prefix, accessKeyId, secretAccessKey }` |
 | `shopify`: Shopify | Shop address, then an app (client ID and secret) or an access token | An API connection to the Admin API. The API version is set in one place. |
 | `google_sheets`: Google Sheets | **The key file Google gives a service account**, plus a sheet to try (optional) | An API connection to the Sheets API v4 that signs in with the key, read-only |
+| `meta_ads`: Meta Ads | **A system user's token** (with `ads_read`) | An API connection to Meta's Graph / Marketing API (`{ baseUrl: 'https://graph.facebook.com/v26.0', auth: { type: 'bearer', token } }`), for `http-request` and the `meta-ads` reader. The API version is set in one place (`lib/types/metaAds.js` `API_VERSION`). **Test** says who the token is, whether it may read ads, and which ad accounts it sees. |
 | `slack`: Slack | **Posts with** a bot — its token (`xoxb-…`) — or a webhook — its address (`https://hooks.slack.com/services/…`) | Bot: `{ postsWith: 'bot', token }` for `@xeplr/utils`' `slack.create()` (post in any channel it is in, list channels, check). Webhook: `{ postsWith: 'webhook', webhookUrl }` for `slack.webhook()` — one channel, fixed by the address; no channel list. A login saved before the choice is a bot. **Off by default**: an app that posts to Slack lists it in `types`. The test asks Slack which workspace and bot the token is; for a webhook it sends an empty message, which Slack refuses when it knows the address, so nothing is posted. |
 | `sftp`: SFTP server | Server, port (22), user, a password or a private key (+ passphrase), **the server's key** (`SHA256:…`), a folder | The login as saved: `{ host, port, username, password \| privateKey, passphrase?, hostKey, folder? }`, which is what `@xeplr/actions`' SFTP file source takes (`file-upload` `connectionInfoId`, `move` `sourceConnectionInfoId`). **The server's key is required** — see below. **Test** signs in, checks the key and lists the folder. |
 | `directory`: Folder | A whole path on this server | `{ path }`. **Off by default**: anyone who can add one could point a step at any folder the app can read. |
@@ -49,6 +50,21 @@ You don't need to register an OAuth app: the key signs in by itself.
 **Test** signs in with the key. If you gave a sheet to try, it opens it
 too. A sheet that isn't shared gets an answer that names the address to
 share it with.
+
+### Meta Ads, in the words the form uses
+
+1. In **Meta Business Settings → Users → System users**, pick a system
+   user or add one (Admin or Employee).
+2. **Assign assets**: each ad account to read, with **View performance**.
+3. **Generate new token**: pick your app (a Meta app with the Marketing
+   API added), set it to never expire, and tick **ads_read**.
+4. Paste the token into the connection.
+
+A system user's token doesn't expire, so there is nothing to renew.
+**Test** names the system user and the ad accounts it can see. If the
+token is wrong or expired, lacks `ads_read`, or sees no ad accounts, the
+message says which and what to do. `adAccounts(login)` on the type lists
+the accounts (id, name, currency, time zone, status) for a dropdown.
 
 ## Wiring it into an app
 
@@ -204,6 +220,7 @@ run until the new one is pasted in.
 `npm test` runs:
 - the catalog against the real router;
 - the migrations;
+- the Meta Ads type (`metaAds.test.js`: the form, and Test against **real Meta** when `META_TEST_TOKEN` — a system user's token — is set; skipped otherwise);
 - the types (`sftp.test.js`: the form, and Test against a **real SFTP server** when `SFTP_TEST_HOST`, `SFTP_TEST_PORT`, `SFTP_TEST_USER`, `SFTP_TEST_PASSWORD`, `SFTP_TEST_HOST_KEY` are set — locally a Docker `atmoz/sftp`; skipped otherwise);
 - the store and routes against a **real Postgres**. The test makes its own
   database and drops it afterwards; without Postgres those tests say so and

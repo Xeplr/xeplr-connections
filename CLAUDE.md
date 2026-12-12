@@ -1,6 +1,6 @@
 # @xeplr/connections — map
 
-An app's saved connections (database servers, APIs, S3, Shopify, Google Sheets, SFTP, a Slack bot, a folder; an app's own types),
+An app's saved connections (database servers, APIs, S3, Shopify, Google Sheets, Meta Ads, SFTP, a Slack bot, a folder; an app's own types),
 in BI's `connection_info` table and row format. One store, a form drawn from each type's `fields`, and
 `resolveConnection` for `@xeplr/jobs` / `@xeplr/workflow-engine`. The screen is `@xeplr/ui-connections`.
 
@@ -39,10 +39,11 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 - `directory` and `slack` are off unless a host lists them in `types`.
 - `sftp`: `test` and every run go through `@xeplr/actions` `drivers.file.getSource('sftp')` (needs actions ≥ 2.10); `hostKey` is REQUIRED by that source — Test with it empty fails naming the server's key, which the person confirms and pastes. `signIn` is virtual (`formValues` from `privateKey`).
 - `slack` keeps a bot token OR a webhook address (`postsWith`; no `postsWith` = bot); posting is `@xeplr/utils` `slack` (`toConnection` → `{ postsWith:'bot', token, endpoint? }` | `{ postsWith:'webhook', webhookUrl, origin? }`). A webhook's test posts an EMPTY message (Slack answers `no_text`) so the channel sees nothing.
-- Google, Shopify and Slack addresses (Slack: `endpoint.api`, `endpoint.webhooks`) are `endpoint` objects so tests can point them at local servers. Production never sets them.
+- `meta_ads` keeps only `{ token }` (a system user's, never expires); `API_VERSION` in `metaAds.js` is the one place Meta's version lives (the actions `meta-ads` reader takes it from `baseUrl`). `adAccounts(login)` lists the token's ad accounts (all pages).
+- Google, Shopify, Meta and Slack addresses (Slack: `endpoint.api`, `endpoint.webhooks`) are `endpoint` objects so tests can point them at local servers. Production never sets them.
 - Every test passes `signal` and `timeoutMs` on to the driver or `http-request` (`system.signal`).
 
 ## Test
 `npm test` — `catalog.test.js` (real router vs catalog), `register.test.js`, `types.test.js` (S3, folder on a real tmp
-dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; local Google
-token+Sheets, API and Shopify servers; skipped when no Postgres).
+dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `metaAds.test.js` (form; Test + ad accounts on the local Graph API in `test/metaServer.js`, no DB; real Meta with `META_TEST_TOKEN`), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; local Google
+token+Sheets, API, Shopify and Meta Graph servers; skipped when no Postgres).

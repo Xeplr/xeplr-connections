@@ -20,7 +20,7 @@ var routes = require('./lib/router');
 
 /**
  * @param {object} [opts]
- * @param {string[]} [opts.types]   which types are offered, in order (default: database, api, s3, shopify, google_sheets)
+ * @param {string[]} [opts.types]   which types are offered, in order (default: database, api, s3, shopify, google_sheets, meta_ads, sftp)
  * @param {object[]} [opts.add]     the app's own types (lib/types/database.js shows the shape)
  * @param {Function} [opts.guard]   async ({ type, row?, login, columns, purpose: 'save'|'test'|'open' }) — throw to refuse a login
  * @param {Function} [opts.inUse]   async (id) → names of what uses it; a connection in use is not removed

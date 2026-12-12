@@ -61,6 +61,8 @@ function googleServer() {
     if (req.headers['x-shopify-access-token'] !== 'shpat_x') return res.status(401).json({ errors: 'no' });
     res.json({ data: { shop: { name: 'Acme Store' }, currentAppInstallation: { accessScopes: [{ handle: 'read_reports' }] } } });
   });
+  // Meta's Graph API (test/metaServer.js).
+  require('./metaServer').mount(app, function() { return global.googleBase; });
   return new Promise(function(resolve) { var s = app.listen(0, '127.0.0.1', function() { resolve(s); }); });
 }
 
@@ -96,6 +98,7 @@ before(async function() {
   var g = 'http://127.0.0.1:' + google.address().port;
   require('../lib/types/googleSheets').endpoint.baseUrl = g + '/v4';
   require('../lib/types/shopify').endpoint.origin = function() { return g; };
+  require('../lib/types/metaAds').endpoint.origin = g;
   var pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   publicKey = pair.publicKey;
   keyFile = { type: 'service_account', project_id: 'acme-data', client_email: 'reader@acme-data.iam.gserviceaccount.com',
@@ -119,11 +122,11 @@ after(async function() {
   if (admin) await admin.destroy();
 });
 
-test('the types a form draws: six by default, fields only — no functions', async function(t) {
+test('the types a form draws: seven by default, fields only — no functions', async function(t) {
   if (skip) return t.skip(skip);
   var r = await call('GET', '/connections/types');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.dataArray.map(function(x) { return x.name; }), ['database', 'api', 's3', 'shopify', 'google_sheets', 'sftp']);
+  assert.deepEqual(r.body.dataArray.map(function(x) { return x.name; }), ['database', 'api', 's3', 'shopify', 'google_sheets', 'meta_ads', 'sftp']);
   var sheets = r.body.dataArray[4];
   assert.equal(sheets.label, 'Google Sheets');
   assert.deepEqual(sheets.fields.map(function(f) { return f.name + ':' + f.kind; }), ['key:file', 'testSheet:text']);
@@ -272,6 +275,30 @@ test('Shopify: the shop typed short, the app signs in, Test names the store', as
   assert.deepEqual(form.body.secretsSet, ['clientSecret']);
   var bad = await call('POST', '/connections', { label: 'Bad shop', connectionType: 'shopify', values: { shop: 'acme.com', signIn: 'token', accessToken: 'x' } });
   assert.equal(bad.body.code, 'SHOP_INVALID');
+});
+
+test('Meta Ads: the token saved sealed, Test names who and the ad accounts; a refused token is not ok', async function(t) {
+  if (skip) return t.skip(skip);
+  var r = await call('POST', '/connections', { label: 'Acme ads', connectionType: 'meta_ads', values: { token: ' Bearer EAAgood ' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.summary, 'Graph API v26.0');
+  var tried = await call('POST', '/connections/' + r.body.id + '/test');
+  assert.deepEqual(tried.body, { ok: true, message: 'Connected as xeplr reader: 4 ad accounts (Acme India, Acme US, Acme UK, …)' });
+  var form = await call('GET', '/connections/' + r.body.id);
+  assert.deepEqual(form.body.values, {});
+  assert.deepEqual(form.body.secretsSet, ['token']);
+  var row = await knex('connection_info').where({ id: r.body.id }).first();
+  assert.equal(row.encryptedConnectionInfo.indexOf('EAAgood'), -1, 'sealed');
+  var login = await db.runWithMt({ mtId1: 'acme' }, function() { return connections.resolveConnection(r.body.id); });
+  assert.deepEqual(login, { baseUrl: global.googleBase + '/v26.0', auth: { type: 'bearer', token: 'EAAgood' } });
+
+  var expired = await call('POST', '/connections/test', { connectionType: 'meta_ads', values: { token: 'EAAold' } });
+  assert.equal(expired.body.ok, false);
+  assert.match(expired.body.message, /Meta refused the token/);
+  var spaced = await call('POST', '/connections', { label: 'Broken ads', connectionType: 'meta_ads', values: { token: 'EAA part two' } });
+  assert.equal(spaced.body.code, 'TOKEN_INVALID');
+  var empty = await call('POST', '/connections', { label: 'Empty ads', connectionType: 'meta_ads', values: {} });
+  assert.equal(empty.body.code, 'FIELD_REQUIRED');
 });
 
 test('lists by type, names unique, unknown and switched-off types refused', async function(t) {
