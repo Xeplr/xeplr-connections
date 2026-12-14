@@ -128,12 +128,13 @@ after(async function() {
   if (admin) await admin.destroy();
 });
 
-test('the types a form draws: seven by default, fields only — no functions', async function(t) {
+test('the types a form draws: eight by default, fields only — no functions', async function(t) {
   if (skip) return t.skip(skip);
   var r = await call('GET', '/connections/types');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.dataArray.map(function(x) { return x.name; }), ['database', 'api', 's3', 'shopify', 'google_sheets', 'meta_ads', 'sftp']);
+  assert.deepEqual(r.body.dataArray.map(function(x) { return x.name; }), ['database', 'api', 's3', 'shopify', 'google_sheets', 'google_analytics', 'meta_ads', 'sftp']);
   var sheets = r.body.dataArray[4];
+  assert.deepEqual(r.body.dataArray[5].fields.map(function(f) { return f.name + ':' + f.kind; }), ['key:file', 'propertyId:text']);
   assert.equal(sheets.label, 'Google Sheets');
   assert.deepEqual(sheets.fields.map(function(f) { return f.name + ':' + f.kind; }), ['key:file', 'testSheet:text']);
   assert.match(sheets.fields[0].help, /Service accounts → Keys → Add key → JSON/);

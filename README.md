@@ -33,6 +33,7 @@ Peers come from the app: `@xeplr/actions` (^2.7), `@xeplr/db` (^1.1),
 | `s3`: S3 bucket | Bucket, region, folder, access key | `{ bucket, region, prefix, accessKeyId, secretAccessKey }` |
 | `shopify`: Shopify | Shop address, then an app (client ID and secret) or an access token | An API connection to the Admin API. The API version is set in one place. |
 | `google_sheets`: Google Sheets | **The key file Google gives a service account**, plus a sheet to try (optional) | An API connection to the Sheets API v4 that signs in with the key, read-only |
+| `google_analytics`: Google Analytics | **The key file Google gives a service account**, and the **property id** (Admin → Property details: a number, never the `G-` id) | An API connection to the GA4 Data API (`{ baseUrl: 'https://analyticsdata.googleapis.com/v1beta', auth: { type: 'serviceAccount', key, scope: 'analytics.readonly' }, propertyId }`), for the `google-analytics` reader. **Test** signs in and reads the property's metadata; no access (add the Viewer) and the Data API off (turn it on) are each said with what to do |
 | `meta_ads`: Meta Ads | **A system user's token** (with `ads_read`) | An API connection to Meta's Graph / Marketing API (`{ baseUrl: 'https://graph.facebook.com/v26.0', auth: { type: 'bearer', token } }`), for `http-request` and the `meta-ads` reader. The API version is set in one place (`lib/types/metaAds.js` `API_VERSION`). **Test** says who the token is, whether it may read ads, and which ad accounts it sees. |
 | `slack`: Slack | **Posts with** a bot — its token (`xoxb-…`) — or a webhook — its address (`https://hooks.slack.com/services/…`) | Bot: `{ postsWith: 'bot', token }` for `@xeplr/utils`' `slack.create()` (post in any channel it is in, list channels, check). Webhook: `{ postsWith: 'webhook', webhookUrl }` for `slack.webhook()` — one channel, fixed by the address; no channel list. A login saved before the choice is a bot. **Off by default**: an app that posts to Slack lists it in `types`. The test asks Slack which workspace and bot the token is; for a webhook it sends an empty message, which Slack refuses when it knows the address, so nothing is posted. |
 | `sftp`: SFTP server | Server, port (22), user, a password or a private key (+ passphrase), **the server's key** (`SHA256:…`), a folder | The login as saved: `{ host, port, username, password \| privateKey, passphrase?, hostKey, folder? }`, which is what `@xeplr/actions`' SFTP file source takes (`file-upload` `connectionInfoId`, `move` `sourceConnectionInfoId`). **The server's key is required** — see below. **Test** signs in, checks the key and lists the folder. |
@@ -50,6 +51,20 @@ You don't need to register an OAuth app: the key signs in by itself.
 **Test** signs in with the key. If you gave a sheet to try, it opens it
 too. A sheet that isn't shared gets an answer that names the address to
 share it with.
+
+### Google Analytics, in the words the form uses
+
+1. In **Google Cloud**: APIs & Services → Library → **Google Analytics
+   Data API** → Enable, in the project the key comes from.
+2. IAM & Admin → **Service accounts** → create one (no roles) → Keys →
+   Add key → **JSON**. Upload the file it downloads.
+3. In **Google Analytics**: Admin → **Property access management** → Add
+   users → the key's address (`…@….iam.gserviceaccount.com`), **Viewer**.
+4. **Property id**: Admin → Property details — a number, not the `G-` id.
+
+The Google Sheets key works too, once its project has the Data API on.
+**Test** says whether the key can read the property, and if not, which of
+steps 1 and 3 is missing.
 
 ### Meta Ads, in the words the form uses
 
