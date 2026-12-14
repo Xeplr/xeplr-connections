@@ -85,6 +85,10 @@ module.exports = {
   // (lib/connectionChoices.js): `functions({ name, types, fill })`, `pick`.
   connectionChoices: require('./lib/connectionChoices'),
 
+  // "Sign in with …": the providers' addresses (`endpoint`), for a test to
+  // point at a local stand-in — as a type's own `endpoint`. Never set in production.
+  signInProviders: browserSignIn.PROVIDERS,
+
   // Saved logins are sealed with it: a host spreads this into env.required.js.
   requiredEnv: ['ENCRYPTION_KEY'],
   migrationsDir: path.join(__dirname, 'migrations'),
