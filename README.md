@@ -38,6 +38,7 @@ Peers come from the app: `@xeplr/actions` (^2.7), `@xeplr/db` (^1.1),
 | `slack`: Slack | **Posts with** a bot — its token (`xoxb-…`) — or a webhook — its address (`https://hooks.slack.com/services/…`) | Bot: `{ postsWith: 'bot', token }` for `@xeplr/utils`' `slack.create()` (post in any channel it is in, list channels, check). Webhook: `{ postsWith: 'webhook', webhookUrl }` for `slack.webhook()` — one channel, fixed by the address; no channel list. A login saved before the choice is a bot. **Off by default**: an app that posts to Slack lists it in `types`. The test asks Slack which workspace and bot the token is; for a webhook it sends an empty message, which Slack refuses when it knows the address, so nothing is posted. |
 | `sftp`: SFTP server | Server, port (22), user, a password or a private key (+ passphrase), **the server's key** (`SHA256:…`), a folder | The login as saved: `{ host, port, username, password \| privateKey, passphrase?, hostKey, folder? }`, which is what `@xeplr/actions`' SFTP file source takes (`file-upload` `connectionInfoId`, `move` `sourceConnectionInfoId`). **The server's key is required** — see below. **Test** signs in, checks the key and lists the folder. |
 | `directory`: Folder | A whole path on this server | `{ path }`. **Off by default**: anyone who can add one could point a step at any folder the app can read. |
+| `google_drive_account`: Google Drive (sign in) | **Sign in with Google** — a Gmail account works — and a folder name (default `Uploads`) | `{ account: { refreshToken, clientId, clientSecret, tokenUrl, email }, folderName }`, which is what `@xeplr/actions`' `drive-upload` takes. It asks Google only for `drive.file`: the app sees nothing of theirs but what it made, so it makes its own folder in their My Drive on the first upload. **Off by default, and not offered until the app sets up its Google sign-in** (below). **Test** signs in and finds (or makes) the folder. |
 
 ### Google Sheets, in the words the form uses
 
@@ -81,6 +82,47 @@ token is wrong or expired, lacks `ads_read`, or sees no ad accounts, the
 message says which and what to do. `adAccounts(login)` on the type lists
 the accounts (id, name, currency, time zone, status) for a dropdown.
 
+### Sign in with Google: a connection that is a person signing in
+
+A field of kind `signIn` is a **Sign in with …** button instead of a box
+(`lib/browserSignIn.js`). `google_drive_account` has one; an app's own type
+can too: `{ name: 'account', label: 'Google account', kind: 'signIn', provider: 'google', scopes: ['…'], required: true }`.
+The scopes are the type's — the browser never chooses what is asked.
+
+The app sets up Google once:
+1. Google Cloud → APIs & Services → **Credentials → Create credentials → OAuth client ID → Web application**.
+   Under **Authorised redirect URIs** add the whole address of the return route, e.g.
+   `https://app.example.com/api/connections/sign-in/return`.
+2. **Library → Google Drive API → Enable** (for `google_drive_account`).
+3. **OAuth consent screen**: the app's name, and the scopes it asks for. `drive.file`
+   is not a restricted scope, so Google's review is the basic one — no security
+   assessment. Until it is published, only the test users listed there can sign in.
+4. Give the client to `configure`, and let the return route through the gate:
+
+```js
+connections.configure({
+  types: ['s3', 'google_drive_account'],
+  signIn: {
+    returnUrl: 'https://app.example.com/api/connections/sign-in/return',
+    origins: [],                           // optional: other origins the form may be on
+    google: { clientId: process.env.GOOGLE_OAUTH_CLIENT_ID, clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET }
+  }
+});
+// base-apis: publicPaths: ['/api/connections/sign-in/return', …]
+```
+
+What happens: the form opens a window; `POST /sign-in/start` gives Google's
+page with a **state sealed** with `ENCRYPTION_KEY` (type, field, who, the
+form's origin, a PKCE verifier, ten minutes). Google sends the window to
+`GET /sign-in/return`, which opens the state, trades the code for a refresh
+token, reads the address from the id token, and hands the form a **ticket** —
+the account, sealed, for that person, for an hour — by `postMessage` to the
+form's origin only (and a `BroadcastChannel` when a COOP header cut the
+window off from the form), matched by the form's nonce. Saving opens the
+ticket into the login; the refresh token is sealed with the rest and never
+goes back to a browser. An edit shows whose it is (`signedIn: { account: 'asha@gmail.com' }`)
+and keeps it when the button is left alone.
+
 ## Wiring it into an app
 
 ```js
@@ -96,7 +138,8 @@ connections.configure({
   types: ['database', 'api', 'shopify', 'google_sheets'],   // optional; this order is the form's
   add: [myOwnType],                       // optional; an app's own types
   guard: async function(info) { … },      // optional; see below
-  inUse: async function(id) { return namesOfJobsUsing(id); }   // optional; a connection in use is not removed
+  inUse: async function(id) { return namesOfJobsUsing(id); },  // optional; a connection in use is not removed
+  signIn: { returnUrl, google: { clientId, clientSecret } }    // optional; "Sign in with Google" types (above)
 });
 
 // 3. The routes, with their catalog (@xeplr/base-apis 3.3).
@@ -129,10 +172,12 @@ in and never comes back out.
 | `POST /` | Save a connection (`connections:manage`) | `{ label, connectionType, values }` |
 | `PATCH /:id` | Save a connection | `{ label, values }`. A secret left empty keeps the saved one. |
 | `DELETE /:id` | Remove a connection (`connections:manage`) | Refused (409) while `inUse` names something. Otherwise the row is turned off (`isActive` false), so rows that name it keep a valid id. |
+| `POST /sign-in/start` | Sign in for a connection (`connections:manage`) | `{ connectionType, field, nonce }` → `{ url }`: the provider's page for a sign-in window |
+| `GET /sign-in/return` | **Public** | Where the provider sends the window back; a small page that hands the form its ticket and closes. Reads no table. The app lists it in `publicPaths`. |
 
 `migrations-auth/connections_0001_access.sql` adds the access rows:
 - the menu `Connections` (the app's drawer key must be exactly that);
-- the five `apis` rows;
+- the five `apis` rows (and `connections_0002_sign_in.sql` a sixth, **Sign in for a connection**, in manage);
 - their role mappings:
   - **view**: Super Admin, CompanyAdmin, Admin, Editor, Creator. Everyone who builds steps picks a connection.
   - **manage**: Super Admin, CompanyAdmin, Admin.
@@ -254,6 +299,7 @@ run until the new one is pasted in.
 `npm test` runs:
 - the catalog against the real router;
 - the migrations;
+- signing in with Google (`browserSignIn.test.js`: the whole flow through the real router against a local Google token address — the PKCE verifier checked, the ticket opened only for its person, type and field, every refusal; Test of `google_drive_account` when the installed `@xeplr/actions` can, else skipped);
 - the Meta Ads type (`metaAds.test.js`: the form, and Test against **real Meta** when `META_TEST_TOKEN` — a system user's token — is set; skipped otherwise);
 - the types (`sftp.test.js`: the form, and Test against a **real SFTP server** when `SFTP_TEST_HOST`, `SFTP_TEST_PORT`, `SFTP_TEST_USER`, `SFTP_TEST_PASSWORD`, `SFTP_TEST_HOST_KEY` are set — locally a Docker `atmoz/sftp`; skipped otherwise);
 - the store and routes against a **real Postgres**. The test makes its own

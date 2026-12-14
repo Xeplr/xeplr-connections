@@ -18,9 +18,9 @@ test('migrations: prefixed with connections_, the table IF NOT EXISTS; auth rows
   assert.ok(files.length && files.every(function(f) { return /^connections_\d{4}_/.test(f); }), files.join());
   var table = fs.readFileSync(connections.migrationsDir + '/connections_0001_connection_info.sql', 'utf8');
   assert.match(table, /CREATE TABLE IF NOT EXISTS "connection_info"/);
-  var access = fs.readFileSync(connections.authMigrationsDir + '/connections_0001_access.sql', 'utf8');
-  Object.values(connections.API).forEach(function(name) { assert.ok(access.indexOf("('" + name + "'") >= 0, name); });
-  assert.equal((access.match(/INSERT INTO/g) || []).length, (access.match(/NOT EXISTS/g) || []).length, 'every insert is insert-if-absent');
+  var auth = fs.readdirSync(connections.authMigrationsDir).map(function(f) { return fs.readFileSync(connections.authMigrationsDir + '/' + f, 'utf8'); });
+  Object.values(connections.API).forEach(function(name) { assert.ok(auth.join('\n').indexOf("'" + name + "'") >= 0, name); });
+  auth.forEach(function(sql) { assert.equal((sql.match(/INSERT INTO/g) || []).length, (sql.match(/NOT EXISTS/g) || []).length, 'every insert is insert-if-absent'); });
 });
 
 test('requiredEnv names the key logins are sealed with', function() {

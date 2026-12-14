@@ -5,7 +5,9 @@
 // The host:
 //   1. runs migrationsDir in its own database and authMigrationsDir in its auth
 //      database (XEPLR_AUTH_MIGRATIONS), and binds its models (@xeplr/db);
-//   2. configure({ types?, add?, guard?, inUse? }) once at start;
+//   2. configure({ types?, add?, guard?, inUse?, signIn? }) once at start
+//      (signIn: the app's OAuth clients, for "Sign in with Google" types —
+//      lib/browserSignIn.js; its return route goes in the gate's publicPaths);
 //   3. mounts router({ requireApi }) under e.g. /api/connections, with
 //      catalog beside it (base-apis 3.3 routes { router, catalog });
 //   4. gives resolveConnection to @xeplr/jobs and @xeplr/workflow-engine, so a
@@ -17,6 +19,7 @@ var path = require('path');
 var types = require('./lib/types');
 var store = require('./lib/store');
 var routes = require('./lib/router');
+var browserSignIn = require('./lib/browserSignIn');
 
 /**
  * @param {object} [opts]
@@ -24,6 +27,7 @@ var routes = require('./lib/router');
  * @param {object[]} [opts.add]     the app's own types (lib/types/database.js shows the shape)
  * @param {Function} [opts.guard]   async ({ type, row?, login, columns, purpose: 'save'|'test'|'open' }) — throw to refuse a login
  * @param {Function} [opts.inUse]   async (id) → names of what uses it; a connection in use is not removed
+ * @param {object}   [opts.signIn]  { returnUrl, origins?, google?: { clientId, clientSecret } } — browser sign-in
  */
 function configure(opts) {
   opts = opts || {};
@@ -31,6 +35,7 @@ function configure(opts) {
   (opts.add || []).forEach(types.add);
   if (opts.types) types.use(opts.types.concat((opts.add || []).map(function(t) { return t.name; }).filter(function(n) { return opts.types.indexOf(n) === -1; })));
   store.configure({ guard: opts.guard || null, inUse: opts.inUse || null });
+  browserSignIn.configure(opts.signIn || null);
 }
 
 /**
@@ -41,7 +46,7 @@ function configure(opts) {
  *   connections:<type>  one type only, e.g. connections:google_sheets
  */
 // Types that are not an API a step can call: a database, storage, a file server.
-var NOT_API = ['database', 's3', 'directory', 'sftp'];
+var NOT_API = ['database', 's3', 'directory', 'sftp', 'google_drive_account'];
 
 function optionSources(base) {
   var b = String(base || '').replace(/\/+$/, '');
