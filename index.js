@@ -74,7 +74,9 @@ module.exports = {
   remove: store.remove,
   test: store.test,
   testUnsaved: store.testUnsaved,
-  types: { list: store.typesShown, get: types.get, add: types.add },
+  // DEFAULT: the types offered when `types` is not given — for a host that
+  // offers those plus one that is off by default (types: DEFAULT.concat('google_drive_account')).
+  types: { list: store.typesShown, get: types.get, add: types.add, DEFAULT: types.DEFAULT.slice() },
   ConnectionInfo: store.ConnectionInfo,
 
   // Where a Slack message can go, across every saved Slack connection: each
