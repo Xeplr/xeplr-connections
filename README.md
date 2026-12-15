@@ -36,6 +36,7 @@ Peers come from the app: `@xeplr/actions` (^2.7), `@xeplr/db` (^1.1),
 | `google_analytics`: Google Analytics | **The key file Google gives a service account**, and the **property id** (Admin → Property details: a number, never the `G-` id) | An API connection to the GA4 Data API (`{ baseUrl: 'https://analyticsdata.googleapis.com/v1beta', auth: { type: 'serviceAccount', key, scope: 'analytics.readonly' }, propertyId }`), for the `google-analytics` reader. **Test** signs in and reads the property's metadata; no access (add the Viewer) and the Data API off (turn it on) are each said with what to do |
 | `meta_ads`: Meta Ads | **A system user's token** (with `ads_read`) | An API connection to Meta's Graph / Marketing API (`{ baseUrl: 'https://graph.facebook.com/v26.0', auth: { type: 'bearer', token } }`), for `http-request` and the `meta-ads` reader. The API version is set in one place (`lib/types/metaAds.js` `API_VERSION`). **Test** says who the token is, whether it may read ads, and which ad accounts it sees. |
 | `slack`: Slack | **Posts with** a bot — its token (`xoxb-…`) — or a webhook — its address (`https://hooks.slack.com/services/…`) | Bot: `{ postsWith: 'bot', token }` for `@xeplr/utils`' `slack.create()` (post in any channel it is in, list channels, check). Webhook: `{ postsWith: 'webhook', webhookUrl }` for `slack.webhook()` — one channel, fixed by the address; no channel list. A login saved before the choice is a bot. **Off by default**: an app that posts to Slack lists it in `types`. The test asks Slack which workspace and bot the token is; for a webhook it sends an empty message, which Slack refuses when it knows the address, so nothing is posted. |
+| `whatsapp`: WhatsApp | **A system user's token** (with `whatsapp_business_messaging` and `whatsapp_business_management`), the **phone number ID** and the **WhatsApp Business Account ID** (both from WhatsApp → API Setup; ids, not the number) | `{ baseUrl: 'https://graph.facebook.com/v26.0', auth: { type: 'bearer', token }, phoneNumberId }`, for `@xeplr/actions`' `whatsapp` sender (the `notify` step). The API version is Meta Ads' (`metaAds.API_VERSION`). **Off by default**: an app that sends WhatsApp messages lists it in `types`. **Test** names the business and number, checks the number is in that account, and counts the approved templates. |
 | `sftp`: SFTP server | Server, port (22), user, a password or a private key (+ passphrase), **the server's key** (`SHA256:…`), a folder | The login as saved: `{ host, port, username, password \| privateKey, passphrase?, hostKey, folder? }`, which is what `@xeplr/actions`' SFTP file source takes (`file-upload` `connectionInfoId`, `move` `sourceConnectionInfoId`). **The server's key is required** — see below. **Test** signs in, checks the key and lists the folder. |
 | `directory`: Folder | A whole path on this server | `{ path }`. **Off by default**: anyone who can add one could point a step at any folder the app can read. |
 
@@ -80,6 +81,26 @@ A system user's token doesn't expire, so there is nothing to renew.
 token is wrong or expired, lacks `ads_read`, or sees no ad accounts, the
 message says which and what to do. `adAccounts(login)` on the type lists
 the accounts (id, name, currency, time zone, status) for a dropdown.
+
+### WhatsApp, in the words the form uses
+
+1. In **Meta Business Settings → Users → System users**, pick a system
+   user or add one.
+2. **Assign assets**: the app and the WhatsApp account, with full control.
+3. **Generate new token**: pick your app (a Meta app with the WhatsApp
+   product added), set it to never expire, and tick
+   **whatsapp_business_messaging** and **whatsapp_business_management**.
+4. On **developers.facebook.com → your app → WhatsApp → API Setup**, copy
+   the **Phone number ID** under the sending number and the **WhatsApp
+   Business Account ID**.
+
+**Test** says the business name, the number and its quality, and how many
+templates are approved. A wrong token, a missing permission, an id Meta does
+not know, or a number from another account is each said with what to do.
+`templates(login)` on the type lists the approved templates (name,
+language, category, how many `{{n}}` values the body takes) for a dropdown.
+Messages a business starts must be approved templates; free text is
+delivered only within 24 hours of the person writing to you.
 
 ## Wiring it into an app
 
@@ -255,6 +276,7 @@ run until the new one is pasted in.
 - the catalog against the real router;
 - the migrations;
 - the Meta Ads type (`metaAds.test.js`: the form, and Test against **real Meta** when `META_TEST_TOKEN` — a system user's token — is set; skipped otherwise);
+- the WhatsApp type (`whatsapp.test.js`: the form, Test and the template list against a local Graph API);
 - the types (`sftp.test.js`: the form, and Test against a **real SFTP server** when `SFTP_TEST_HOST`, `SFTP_TEST_PORT`, `SFTP_TEST_USER`, `SFTP_TEST_PASSWORD`, `SFTP_TEST_HOST_KEY` are set — locally a Docker `atmoz/sftp`; skipped otherwise);
 - the store and routes against a **real Postgres**. The test makes its own
   database and drops it afterwards; without Postgres those tests say so and
