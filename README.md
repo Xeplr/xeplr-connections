@@ -129,6 +129,10 @@ in and never comes back out.
 | `POST /` | Save a connection (`connections:manage`) | `{ label, connectionType, values }` |
 | `PATCH /:id` | Save a connection | `{ label, values }`. A secret left empty keeps the saved one. |
 | `DELETE /:id` | Remove a connection (`connections:manage`) | Refused (409) while `inUse` names something. Otherwise the row is turned off (`isActive` false), so rows that name it keep a valid id. |
+| `POST /:id/s3/start` | Upload to a connection (`connections:upload`) | An S3 connection only. `{ name, bytes, contentType? }` → `{ ticket, key, multipart, partSize, parts, links, linksExpireAt, expiresAt }`: signed links to send the file straight to the bucket. See [Uploading straight to S3](#uploading-straight-to-s3). |
+| `POST /:id/s3/links` | Upload to a connection | `{ ticket, parts: [n…] }` → fresh part links (100 a call) |
+| `POST /:id/s3/finish` | Upload to a connection | `{ ticket, parts: [{ partNumber, etag }] }` → `{ bucket, key, bytes, etag, versionId }`; `s3.onUploaded` hears it |
+| `POST /:id/s3/cancel` | Upload to a connection | `{ ticket }` → `{ cancelled }`; a big upload's parts are dropped |
 
 `migrations-auth/connections_0001_access.sql` adds the access rows:
 - the menu `Connections` (the app's drawer key must be exactly that);
@@ -138,9 +142,31 @@ in and never comes back out.
   - **manage**: Super Admin, CompanyAdmin, Admin.
   - Roles an app doesn't have are skipped.
 
+`migrations-auth/connections_0002_upload.sql` adds `Upload to a connection` (`connections:upload`) for Super Admin, CompanyAdmin, Admin, Editor and Creator: the people who use upload screens, not only those who keep the logins.
+
 A test stops when the person leaves (the request closes). The signal
 reaches the database query or the HTTP call, and every test has a time
 limit.
+
+## Uploading straight to S3
+
+A browser sends a file to a saved S3 connection's bucket itself; the server only signs (`@xeplr/actions` ≥ 2.19 `s3`, `lib/s3Uploads.js`). The login is opened on the server and never leaves it: the browser gets links and a ticket. `@xeplr/ui-utils` `uploadToS3(file, { url: '/api/connections/<id>/s3' })` makes the four calls.
+
+```js
+connections.router({
+  requireApi: requireApi,
+  s3: {
+    folder: function(req, row) { return 'imports/' + req.user.id; },   // where, under the connection's prefix (default: the person's id)
+    maxBytes: 2 * 1024 ** 3,                                            // default 5 GB
+    onUploaded: function(req, result, row) { /* record result.key */ }
+  }
+});
+```
+
+- **Where a file goes is the host's.** The browser names the file; `folder` (default: the signed-in person's id, so nobody writes over another's files) and the connection's prefix decide the key. A name is made safe, so `../` stays a name. Nobody signed in: 401.
+- **Small files go in one PUT (up to 64 MB), big ones in 16 MB parts.** Every link is signed for its exact size, so `maxBytes` holds (`TOO_BIG`, 413).
+- **Refusals:** `NOT_S3` (400) for another type, `NOT_FOUND` (404) for another company's or no connection, `BAD_TICKET` (400), `TICKET_EXPIRED` (410), `S3_REFUSED` (502: the bucket said no — usually the key's permissions or the bucket's CORS).
+- **The bucket's CORS** must allow the app's origin to `PUT` with `content-type` and expose `ETag`. The key needs `s3:PutObject` and `s3:AbortMultipartUpload` on the prefix. See `@xeplr/actions` README "Signed S3 links".
 
 ## Slack: where a message can go
 

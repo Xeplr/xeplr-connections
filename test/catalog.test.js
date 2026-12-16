@@ -12,6 +12,12 @@ var routes = require('../lib/router');
 var catalog = require('../lib/catalog');
 var connections = require('../index');
 
+/** Every migrations-auth file, in order (0001 the first rows, later ones added). */
+function allSql() {
+  var dir = require('path').join(__dirname, '../migrations-auth');
+  return require('fs').readdirSync(dir).sort().map(function(f) { return require('fs').readFileSync(require('path').join(dir, f), 'utf8'); }).join('\n');
+}
+
 function served() {
   var app = express();
   app.use(routes.router({ requireApi: function() { return function(req, res, next) { next(); }; } }));
@@ -34,12 +40,12 @@ test('every route names a group the catalog declares; menus too', function() {
 });
 
 test('the catalog groups are the ones migrations-auth gives the label rows', function() {
-  var sql = require('fs').readFileSync(require('path').join(__dirname, '../migrations-auth/connections_0001_access.sql'), 'utf8');
-  catalog.groups.forEach(function(g) { assert.ok(sql.indexOf("'" + g + "'") >= 0, g + ' in connections_0001_access.sql'); });
+  var sql = allSql();
+  catalog.groups.forEach(function(g) { assert.ok(sql.indexOf("'" + g + "'") >= 0, g + ' in migrations-auth'); });
 });
 
 test('every label is a row in migrations-auth, in the route\'s own group', function() {
-  var sql = require('fs').readFileSync(require('path').join(__dirname, '../migrations-auth/connections_0001_access.sql'), 'utf8');
+  var sql = allSql();
   var rows = {};
   var re = /\('([^']+)',\s*'(connections:[a-z]+)'\)/g, m;
   while ((m = re.exec(sql))) rows[m[1]] = m[2];
