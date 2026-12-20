@@ -13,9 +13,10 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 - `lib/types/<type>.js` — one per type: `fields`, `check`, `summary`, `hint?`, `formValues?`, `toConnection(login, row, ctx)`, `test(login, columns, { signal, timeoutMs })`. `database.js` is the commented example
 - `lib/store.js` — `ConnectionInfo` (BaseModel, `connection_info`), `seal`/`unseal` (`encryptSplit`), `checked`, `shown`, `list`, `edit`, `add`, `save`, `remove` (isActive false), `test`, `testUnsaved`, `resolve`, `typesShown`
 - `lib/router.js` — the routes and `API` (permission names); `stopWhenGone()` aborts a test when the request closes
+- `lib/s3Uploads.js` — `handlers(opts)`: `POST /:id/s3/start|links|finish|cancel` — a file straight to an S3 connection's bucket via `@xeplr/actions` `s3` (≥ 2.19, lazy); `bucketOf()` (type `s3` only, tenant row, `store.resolve`), folder from the HOST (`opts.s3.folder`, default the person's id), `maxBytes` (5 GB), `onUploaded`; `statusOf()` maps signing codes to statuses
 - `lib/catalog.js` — every route with its group and label, plus the `Connections` menu
 - `migrations/connections_0001_connection_info.sql` — the table, IF NOT EXISTS; drops BI's connectionType CHECK
-- `migrations-auth/connections_0001_access.sql` — menu, apis rows, role grants
+- `migrations-auth/connections_0001_access.sql` — menu, apis rows, role grants; `connections_0002_upload.sql` — `Upload to a connection` (`connections:upload`)
 
 ## Flow
 - Save: `POST /` → `store.add` → `checked()` (`fields.build` → `type.check`) → `guard('save')` → `seal` → insert, with `otherOptions.summary/hint`
@@ -44,9 +45,10 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 - `meta_ads` keeps only `{ token }` (a system user's, never expires); `API_VERSION` in `metaAds.js` is the one place Meta's version lives (the actions `meta-ads` reader takes it from `baseUrl`). `adAccounts(login)` lists the token's ad accounts (all pages); `get` is the one Graph GET (whatsapp uses it).
 - `whatsapp` keeps `{ token, phoneNumberId, businessAccountId }`; `toConnection` → `{ baseUrl, auth: bearer, phoneNumberId }` for the actions `whatsapp` sender; version and `endpoint` are `metaAds`'. Test: the number, that it is in the account (`/<waba>/phone_numbers`), approved templates. `templates(login)` = approved only, `values` = distinct `{{n}}` in BODY.
 - Google, Shopify, Meta and Slack addresses (Slack: `endpoint.api`, `endpoint.webhooks`) are `endpoint` objects so tests can point them at local servers. Production never sets them.
+- S3 uploads: the browser never picks the folder or the size limit, and never gets the login — only links and a ticket. `lib/types/s3.js` `endpoint.url` is for tests only (a stand-in).
 - Every test passes `signal` and `timeoutMs` on to the driver or `http-request` (`system.signal`).
 
 ## Test
 `npm test` — `catalog.test.js` (real router vs catalog), `register.test.js`, `types.test.js` (S3, folder on a real tmp
-dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `googleAnalytics.test.js` (form; Test against a local Google token + Data API, no DB), `metaAds.test.js` (form; Test + ad accounts on the local Graph API in `test/metaServer.js`, no DB; real Meta with `META_TEST_TOKEN`), `whatsapp.test.js` (form; Test + templates on a local Graph API, no DB), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; `PG_HOST`/`PG_PORT`/`PG_USER`/`PG_PASSWORD` when set — CI starts a Postgres — else this machine's own; local Google
+dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `googleAnalytics.test.js` (form; Test against a local Google token + Data API, no DB), `s3Uploads.test.js` (the four S3 routes on a real Postgres store against `test/s3StandIn.js`, a copy of actions' SigV4-checking stand-in), `metaAds.test.js` (form; Test + ad accounts on the local Graph API in `test/metaServer.js`, no DB; real Meta with `META_TEST_TOKEN`), `whatsapp.test.js` (form; Test + templates on a local Graph API, no DB), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; `PG_HOST`/`PG_PORT`/`PG_USER`/`PG_PASSWORD` when set — CI starts a Postgres — else this machine's own; local Google
 token+Sheets, API, Shopify and Meta Graph servers; skipped when no Postgres).
