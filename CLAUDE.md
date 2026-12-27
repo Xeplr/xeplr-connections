@@ -1,6 +1,6 @@
 # @xeplr/connections — map
 
-An app's saved connections (database servers, APIs, S3, Shopify, Google Sheets, Google Analytics, Meta Ads, WhatsApp, SFTP, a Slack bot, a folder; an app's own types),
+An app's saved connections (database servers, APIs, S3, Shopify, Google Sheets, Google Analytics, Meta Ads, WhatsApp, SFTP, a Slack bot, a folder, Shiprocket and Delhivery accounts; an app's own types),
 in BI's `connection_info` table and row format. One store, a form drawn from each type's `fields`, and
 `resolveConnection` for `@xeplr/jobs` / `@xeplr/workflow-engine`. The screen is `@xeplr/ui-connections`.
 
@@ -38,7 +38,8 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 - Secrets never leave `store.js`: `shown()` and `edit()` carry none. `kind: 'secret'` and `'file'` are the fields kept when left empty.
 - `POST /test` is in `connections:manage`: it calls any address typed.
 - `remove` turns the row off rather than deleting it: BI's datasets, moves and models point at it.
-- `directory`, `slack` and `whatsapp` are off unless a host lists them in `types`.
+- `directory`, `slack`, `whatsapp`, `shiprocket` and `delhivery` are off unless a host lists them in `types`.
+- `shiprocket` / `delhivery` (`lib/types/couriers.js`): the login AND the warehouse (Shiprocket `pickupLocation`, Delhivery `warehouseName` + `system` live/test, both `pickupPin`); `toConnection` → `{ courier, label, login }`, an account for `@xeplr/couriers` `rates`/`book` (loaded lazily); Test = `couriers.checkAccount`.
 - `sftp`: `test` and every run go through `@xeplr/actions` `drivers.file.getSource('sftp')` (needs actions ≥ 2.10); `hostKey` is REQUIRED by that source — Test with it empty fails naming the server's key, which the person confirms and pastes. `signIn` is virtual (`formValues` from `privateKey`).
 - `slack` keeps a bot token OR a webhook address (`postsWith`; no `postsWith` = bot); posting is `@xeplr/utils` `slack` (`toConnection` → `{ postsWith:'bot', token, endpoint? }` | `{ postsWith:'webhook', webhookUrl, origin? }`). A webhook's test posts an EMPTY message (Slack answers `no_text`) so the channel sees nothing.
 - `google_analytics` keeps `{ key, propertyId }`; the key check is `googleSheets.keyOf` (one check for every Google service-account type); `toConnection` carries `propertyId` for the actions `google-analytics` reader; Test reads `/properties/<id>/metadata`.
@@ -50,5 +51,5 @@ in BI's `connection_info` table and row format. One store, a form drawn from eac
 
 ## Test
 `npm test` — `catalog.test.js` (real router vs catalog), `register.test.js`, `types.test.js` (S3, folder on a real tmp
-dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `googleAnalytics.test.js` (form; Test against a local Google token + Data API, no DB), `s3Uploads.test.js` (the four S3 routes on a real Postgres store against `test/s3StandIn.js`, a copy of actions' SigV4-checking stand-in), `metaAds.test.js` (form; Test + ad accounts on the local Graph API in `test/metaServer.js`, no DB; real Meta with `META_TEST_TOKEN`), `whatsapp.test.js` (form; Test + templates on a local Graph API, no DB), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; `PG_HOST`/`PG_PORT`/`PG_USER`/`PG_PASSWORD` when set — CI starts a Postgres — else this machine's own; local Google
+dir, field errors), `sftp.test.js` (form; Test on a real SFTP server with `SFTP_TEST_*`), `googleAnalytics.test.js` (form; Test against a local Google token + Data API, no DB), `s3Uploads.test.js` (the four S3 routes on a real Postgres store against `test/s3StandIn.js`, a copy of actions' SigV4-checking stand-in), `metaAds.test.js` (form; Test + ad accounts on the local Graph API in `test/metaServer.js`, no DB; real Meta with `META_TEST_TOKEN`), `whatsapp.test.js` (form; Test + templates on a local Graph API, no DB), `couriers.test.js` (Shiprocket/Delhivery forms; Test through `@xeplr/couriers` on a local server, no DB), `store.test.js` (real Postgres DB `xeplr_connections_test_<pid>`, dropped after; `PG_HOST`/`PG_PORT`/`PG_USER`/`PG_PASSWORD` when set — CI starts a Postgres — else this machine's own; local Google
 token+Sheets, API, Shopify and Meta Graph servers; skipped when no Postgres).
