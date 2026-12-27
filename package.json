@@ -34,6 +34,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@xeplr/couriers": "^0.2.0",
     "@xeplr/utils": "^2.3.0"
   },
   "peerDependencies": {
